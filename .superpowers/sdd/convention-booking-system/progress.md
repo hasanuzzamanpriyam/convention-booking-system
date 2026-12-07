@@ -75,8 +75,8 @@
 
 ## Progress Log
 
-Task 1.1: Not started
-Task 1.2: Not started
+Task 1.1: complete (commits 16216b3, review clean)
+Task 1.2: complete (commits a10ac8a, review clean)
 Task 1.3: Not started
 Task 1.4: Not started
 Task 1.5: Not started

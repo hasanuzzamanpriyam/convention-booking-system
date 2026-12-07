@@ -22,3 +22,7 @@ export function createSocketServer(app: Application): HttpServer {
 
   return httpServer;
 }
+
+export function getIO(): SocketServer | null {
+  return null;
+}
