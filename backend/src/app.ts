@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { config } from '@config/index';
 import { errorHandler } from '@middleware/errorHandler';
 import { tenantMiddleware } from '@middleware/tenantMiddleware';
+import { betterAuth } from '@config/auth';
 import { authRouter } from '@routes/authRoutes';
 import { healthRouter } from '@routes/healthRoutes';
 
@@ -20,6 +21,7 @@ export function createApp(): express.Application {
 
   app.use(tenantMiddleware);
 
+  app.all('/api/auth/{*path}', betterAuth.handler);
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authRouter);
 

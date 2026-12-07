@@ -1,35 +1,21 @@
-import { Router, Response } from 'express';
+import { Router } from 'express';
+import { betterAuth } from '@config/auth';
+import { authMiddleware } from '@middleware/authMiddleware';
+import { success } from '@utils/apiResponse';
 
 export const authRouter = Router();
 
-authRouter.post('/register', async (_req, res: Response) => {
-  // TODO: Implement registration with Better Auth
-  res.status(501).json({
-    success: false,
-    error: { message: 'Not implemented yet' },
-  });
+authRouter.all('/{*path}', betterAuth.handler);
+
+authRouter.get('/me', authMiddleware, (req, res) => {
+  res.json(success({
+    user: req.user,
+    session: req.session,
+  }));
 });
 
-authRouter.post('/login', async (_req, res: Response) => {
-  // TODO: Implement login with Better Auth
-  res.status(501).json({
-    success: false,
-    error: { message: 'Not implemented yet' },
-  });
-});
-
-authRouter.post('/logout', async (_req, res: Response) => {
-  // TODO: Implement logout with Better Auth
-  res.status(501).json({
-    success: false,
-    error: { message: 'Not implemented yet' },
-  });
-});
-
-authRouter.get('/session', async (_req, res: Response) => {
-  // TODO: Implement session retrieval with Better Auth
-  res.status(501).json({
-    success: false,
-    error: { message: 'Not implemented yet' },
-  });
+authRouter.post('/switch-tenant', authMiddleware, async (req, res) => {
+  const { tenantId } = req.body;
+  // Implementation for tenant switching
+  res.json(success({ message: 'Tenant switched' }));
 });

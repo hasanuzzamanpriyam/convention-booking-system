@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
-import { auth } from '@config/auth';
+import { betterAuth } from '@config/auth';
+import { prisma } from '@config/database';
 import { ApiError } from '@utils/apiError';
 
 declare global {
@@ -27,19 +28,36 @@ interface AuthSession {
 }
 
 export async function authMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const session = await auth.api.getSession({ headers: req.headers });
+  const session = await betterAuth.api.getSession({ headers: req.headers });
   
   if (!session) {
     throw ApiError.unauthorized('UNAUTHENTICATED', 'Authentication required');
   }
 
+  // Fetch extended user data with additional fields from database
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: {
+      id: true,
+      tenantId: true,
+      email: true,
+      name: true,
+      role: true,
+      avatarUrl: true,
+    },
+  });
+
+  if (!user) {
+    throw ApiError.unauthorized('USER_NOT_FOUND', 'User not found');
+  }
+
   req.user = {
-    id: session.user.id,
-    tenantId: session.user.tenantId,
-    email: session.user.email,
-    name: session.user.name ?? null,
-    role: session.user.role,
-    avatarUrl: session.user.avatarUrl ?? null,
+    id: user.id,
+    tenantId: user.tenantId,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    avatarUrl: user.avatarUrl,
   };
   req.session = {
     id: session.session.id,
@@ -47,7 +65,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     expiresAt: new Date(session.session.expiresAt),
   };
 
-  if (req.tenant && req.user && req.user.tenantId !== req.tenant.id) {
+  if (req.tenant && req.user.tenantId !== req.tenant.id) {
     throw ApiError.forbidden('TENANT_MISMATCH', 'User does not belong to this tenant');
   }
 
