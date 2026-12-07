@@ -1,7 +1,7 @@
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import { betterAuth } from '@config/auth';
-import { SocketEvents, BookingEventPayload, RoomAvailabilityPayload, NotificationPayload } from './socketEvents';
+import { SocketEvents, SocketEvent, BookingEventPayload, RoomAvailabilityPayload, NotificationPayload } from './socketEvents';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -12,6 +12,55 @@ interface AuthenticatedSocket extends Socket {
 const userSockets = new Map<string, Set<string>>(); // userId -> Set<socketId>
 const tenantRooms = new Map<string, Set<string>>(); // tenantId -> Set<socketId>
 
+let globalEmitters: ReturnType<typeof createEmitters> | null = null;
+
+function createEmitters(io: Server) {
+  return {
+    toTenant: (tenantId: string, event: SocketEvent, data: unknown) => {
+      io.to(`tenant:${tenantId}`).emit(event, data);
+    },
+    toUser: (userId: string, event: SocketEvent, data: unknown) => {
+      const sockets = userSockets.get(userId);
+      if (sockets) {
+        sockets.forEach(socketId => io.to(socketId).emit(event, data));
+      }
+    },
+    toBooking: (bookingId: string, event: SocketEvent, data: unknown) => {
+      io.to(`booking:${bookingId}`).emit(event, data);
+    },
+    bookingCreated: (tenantId: string, payload: BookingEventPayload) => {
+      globalEmitters?.toTenant(tenantId, SocketEvents.BOOKING_CREATED, payload);
+    },
+    bookingUpdated: (tenantId: string, payload: BookingEventPayload) => {
+      globalEmitters?.toTenant(tenantId, SocketEvents.BOOKING_UPDATED, payload);
+    },
+    bookingCancelled: (tenantId: string, payload: BookingEventPayload) => {
+      globalEmitters?.toTenant(tenantId, SocketEvents.BOOKING_CANCELLED, payload);
+    },
+    bookingConfirmed: (tenantId: string, payload: BookingEventPayload) => {
+      globalEmitters?.toTenant(tenantId, SocketEvents.BOOKING_CONFIRMED, payload);
+    },
+    roomAvailabilityChanged: (tenantId: string, payload: RoomAvailabilityPayload) => {
+      globalEmitters?.toTenant(tenantId, SocketEvents.ROOM_AVAILABILITY_CHANGED, payload);
+    },
+    notifyUser: (userId: string, payload: NotificationPayload) => {
+      globalEmitters?.toUser(userId, SocketEvents.NOTIFICATION_NEW, payload);
+    },
+    notifyTenant: (tenantId: string, payload: NotificationPayload) => {
+      globalEmitters?.toTenant(tenantId, SocketEvents.NOTIFICATION_NEW, payload);
+    },
+    resourceBooked: (tenantId: string, payload: { resourceId: string; bookingId: string; quantity: number }) => {
+      globalEmitters?.toTenant(tenantId, SocketEvents.RESOURCE_BOOKED, payload);
+    },
+    resourceReleased: (tenantId: string, payload: { resourceId: string; bookingId: string; quantity: number }) => {
+      globalEmitters?.toTenant(tenantId, SocketEvents.RESOURCE_RELEASED, payload);
+    },
+    notificationRead: (userId: string, payload: { notificationId: string }) => {
+      globalEmitters?.toUser(userId, SocketEvents.NOTIFICATION_READ, payload);
+    },
+  };
+}
+
 export function createSocketServer(httpServer: HttpServer): HttpServer {
   const io = new Server(httpServer, {
     cors: {
@@ -20,6 +69,8 @@ export function createSocketServer(httpServer: HttpServer): HttpServer {
     },
     transports: ['websocket', 'polling'],
   });
+
+  globalEmitters = createEmitters(io);
 
   io.use(async (socket: AuthenticatedSocket, next) => {
     try {
@@ -96,57 +147,23 @@ export function createSocketServer(httpServer: HttpServer): HttpServer {
     console.log(`Socket disconnected: ${socket.id}`);
   }
 
-  // Event emission helpers
-  const emitters = {
-    toTenant: (tenantId: string, event: string, data: unknown) => {
-      io.to(`tenant:${tenantId}`).emit(event, data);
-    },
-    toUser: (userId: string, event: string, data: unknown) => {
-      const sockets = userSockets.get(userId);
-      if (sockets) {
-        sockets.forEach(socketId => io.to(socketId).emit(event, data));
-      }
-    },
-    toBooking: (bookingId: string, event: string, data: unknown) => {
-      io.to(`booking:${bookingId}`).emit(event, data);
-    },
-    bookingCreated: (tenantId: string, payload: BookingEventPayload) => {
-      emitters.toTenant(tenantId, SocketEvents.BOOKING_CREATED, payload);
-    },
-    bookingUpdated: (tenantId: string, payload: BookingEventPayload) => {
-      emitters.toTenant(tenantId, SocketEvents.BOOKING_UPDATED, payload);
-    },
-    bookingCancelled: (tenantId: string, payload: BookingEventPayload) => {
-      emitters.toTenant(tenantId, SocketEvents.BOOKING_CANCELLED, payload);
-    },
-    roomAvailabilityChanged: (tenantId: string, payload: RoomAvailabilityPayload) => {
-      emitters.toTenant(tenantId, SocketEvents.ROOM_AVAILABILITY_CHANGED, payload);
-    },
-    notifyUser: (userId: string, payload: NotificationPayload) => {
-      emitters.toUser(userId, SocketEvents.NOTIFICATION_NEW, payload);
-    },
-    notifyTenant: (tenantId: string, payload: NotificationPayload) => {
-      emitters.toTenant(tenantId, SocketEvents.NOTIFICATION_NEW, payload);
-    },
-  };
-
-  // Attach emitters to io for access in other modules
-  (io as any).emitters = emitters;
-
   return httpServer;
 }
 
 export function getSocketEmitters() {
-  const io = (global as any).socketIO;
-  return io?.emitters || {
+  return globalEmitters || {
     toTenant: () => {},
     toUser: () => {},
     toBooking: () => {},
     bookingCreated: () => {},
     bookingUpdated: () => {},
     bookingCancelled: () => {},
+    bookingConfirmed: () => {},
     roomAvailabilityChanged: () => {},
     notifyUser: () => {},
     notifyTenant: () => {},
+    resourceBooked: () => {},
+    resourceReleased: () => {},
+    notificationRead: () => {},
   };
 }
