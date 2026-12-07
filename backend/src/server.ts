@@ -2,13 +2,16 @@ import { createApp } from './app';
 import { config, validateConfig } from '@config/index';
 import { connectDatabase, disconnectDatabase } from '@config/database';
 import { createSocketServer } from '@services/socketService';
+import { createServer } from 'http';
 
 async function startServer(): Promise<void> {
   validateConfig();
   await connectDatabase();
 
   const app = createApp();
-  const httpServer = createSocketServer(app);
+  const httpServer = createServer(app);
+  createSocketServer(httpServer);
+  (global as any).socketIO = httpServer;
 
   httpServer.listen(config.port, () => {
     console.log(`🚀 Server running on http://localhost:${config.port}`);
