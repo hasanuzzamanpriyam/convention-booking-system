@@ -8,6 +8,7 @@ import { betterAuth } from '@config/auth';
 import { authRouter } from '@routes/authRoutes';
 import { healthRouter } from '@routes/healthRoutes';
 import { roomRouter } from '@routes/roomRoutes';
+import { bookingRouter } from '@routes/bookingRoutes';
 
 export function createApp(): express.Application {
   const app = express();
@@ -26,6 +27,7 @@ export function createApp(): express.Application {
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/rooms', roomRouter);
+  app.use('/api/bookings', bookingRouter);
 
   app.use(errorHandler);
 
