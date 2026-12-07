@@ -1,0 +1,1 @@
+export { roomRouter } from '@modules/rooms/roomRoutes';
