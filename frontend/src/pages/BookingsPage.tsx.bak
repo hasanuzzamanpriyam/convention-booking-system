@@ -1,0 +1,531 @@
+import { Plus, Search, Filter, X, Calendar } from 'lucide-react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from '@services/api';
+import { Booking, Room } from '@types';
+import { Card } from '@components/ui/Card';
+import { Button } from '@components/ui/Button';
+import { Input } from '@components/ui/Input';
+import { Badge } from '@components/ui/Badge';
+import { Select } from '@components/ui/Select';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { Calendar as CalendarIcon, Clock, MapPin, Building2, User, MoreVertical, Edit, Trash2, CheckCircle, XCircle } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
+
+const bookingSchema = z.object({
+  roomId: z.string().min(1, 'Please select a room'),
+  title: z.string().min(1, 'Title is required').max(200),
+  description: z.string().max(2000).optional(),
+  startTime: z.string().min(1, 'Start time is required'),
+  endTime: z.string().min(1, 'End time is required'),
+}).refine(data => new Date(data.startTime) < new Date(data.endTime), {
+  message: 'End time must be after start time',
+  path: ['endTime'],
+});
+
+type BookingFormData = z.infer<typeof bookingSchema>;
+
+const statusConfig: Record<string, { variant: 'success' | 'warning' | 'danger' | 'gray'; icon: React.ReactNode }> = {
+  CONFIRMED: { variant: 'success', icon: <CheckCircle className="w-3.5 h-3.5" /> },
+  PENDING: { variant: 'warning', icon: <Clock className="w-3.5 h-3.5" /> },
+  CANCELLED: { variant: 'danger', icon: <XCircle className="w-3.5 h-3.5" /> },
+  COMPLETED: { variant: 'gray', icon: <CheckCircle className="w-3.5 h-3.5" /> },
+};
+
+export default function BookingsPage() {
+  const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<'list' | 'calendar'>('list');
+  const [filters, setFilters] = useState({
+    status: '',
+    roomId: '',
+    startDate: '',
+    endDate: '',
+  });
+  const [showForm, setShowForm] = useState(false);
+  const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
+
+  const { data: bookingsData, isLoading } = useQuery({
+    queryKey: ['bookings', filters],
+    queryFn: () => api.getPaginated<Booking>('/bookings', { ...filters, limit: 100 }),
+  });
+
+  const { data: roomsData } = useQuery({
+    queryKey: ['roomsForBooking'],
+    queryFn: () => api.getPaginated<Room>('/rooms', { isActive: true, limit: 100 }),
+  });
+
+  const { data: calendarData } = useQuery({
+    queryKey: ['bookingsCalendar'],
+    queryFn: () => api.get<any[]>('/bookings/calendar', { 
+      startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
+      endDate: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
+    }),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (data: any) => api.post<Booking>('/bookings', data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['bookingsCalendar'] });
+      setShowForm(false);
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) => api.patch<Booking>(`/bookings/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['bookingsCalendar'] });
+      setEditingBooking(null);
+    },
+  });
+
+  const confirmMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/bookings/${id}/confirm`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['bookingsCalendar'] });
+    },
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason?: string }) => api.post(`/bookings/${id}/cancel`, { reason }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['bookingsCalendar'] });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.delete(`/bookings/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['bookingsCalendar'] });
+    },
+  });
+
+  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<BookingFormData>({
+    resolver: zodResolver(bookingSchema),
+    defaultValues: {
+      roomId: '',
+      title: '',
+      description: '',
+      startTime: '',
+      endTime: '',
+      ...editingBooking,
+    },
+  });
+
+  const roomId = watch('roomId');
+  const startTime = watch('startTime');
+  const endTime = watch('endTime');
+
+  const selectedRoom = roomsData?.data?.find(r => r.id === roomId);
+
+  const onSubmit = async (data: BookingFormData) => {
+    const payload = {
+      ...data,
+      startTime: new Date(data.startTime).toISOString(),
+      endTime: new Date(data.endTime).toISOString(),
+    };
+    if (editingBooking) {
+      await updateMutation.mutateAsync({ id: editingBooking.id, data: payload });
+    } else {
+      await createMutation.mutateAsync(payload);
+    }
+  };
+
+  const handleDelete = (booking: Booking) => {
+    if (confirm(`Delete "${booking.title}"?`)) {
+      deleteMutation.mutate(booking.id);
+    }
+  };
+
+  const rooms = roomsData?.data || [];
+  const bookings = bookingsData?.data || [];
+  const calendarEvents = calendarData?.data || [];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Bookings</h1>
+          <p className="text-gray-600">Manage your convention center bookings</p>
+        </div>
+        <Button onClick={() => { setEditingBooking(null); setShowForm(true); }}>
+          <Plus className="w-4 h-4 mr-2" />
+          New Booking
+        </Button>
+      </div>
+
+      <Card>
+        <div className="border-b border-gray-200">
+          <nav className="flex space-x-8 px-4" aria-label="Booking views">
+            <button
+              onClick={() => setActiveTab('list')}
+              className={`py-4 px-1 border-b-2 font-medium text-sm ${activeTab === 'list' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+            >
+              List View
+            </button>
+            <button
+              onClick={() => setActiveTab('calendar')}
+              className={`py-4 px-1 border-b-2 font-medium text-sm ${activeTab === 'calendar' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+            >
+              Calendar View
+            </button>
+          </nav>
+        </div>
+
+        <div className="p-4">
+          {activeTab === 'list' && (
+            <>
+              <div className="flex flex-col sm:flex-row gap-4 mb-6">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                  <Input
+                    type="text"
+                    placeholder="Search bookings..."
+                    className="pl-10"
+                  />
+                </div>
+                <Select
+                  value={filters.status}
+                  onChange={e => setFilters({ ...filters, status: e.target.value })}
+                  options={[
+                    { value: '', label: 'All Status' },
+                    { value: 'PENDING', label: 'Pending' },
+                    { value: 'CONFIRMED', label: 'Confirmed' },
+                    { value: 'CANCELLED', label: 'Cancelled' },
+                    { value: 'COMPLETED', label: 'Completed' },
+                  ]}
+                  placeholder="All Status"
+                />
+                <Select
+                  value={filters.roomId}
+                  onChange={e => setFilters({ ...filters, roomId: e.target.value })}
+                  options={[
+                    { value: '', label: 'All Rooms' },
+                    ...rooms.map(r => ({ value: r.id, label: r.name })),
+                  ]}
+                  placeholder="All Rooms"
+                />
+              </div>
+
+              <BookingTable
+                bookings={bookings}
+                onEdit={setEditingBooking}
+                onDelete={handleDelete}
+                onConfirm={(b) => confirmMutation.mutate(b.id)}
+                onCancel={(b) => cancelMutation.mutate({ id: b.id })}
+              />
+            </>
+          )}
+
+          {activeTab === 'calendar' && (
+            <BookingCalendar events={calendarEvents} />
+          )}
+        </div>
+      </Card>
+
+      {showForm && (
+        <BookingForm
+          rooms={rooms}
+          initialData={editingBooking ? {
+            roomId: editingBooking.roomId,
+            title: editingBooking.title,
+            description: editingBooking.description,
+            startTime: editingBooking.startTime.slice(0, 16),
+            endTime: editingBooking.endTime.slice(0, 16),
+          } : undefined}
+          onSubmit={onSubmit}
+          onClose={() => { setShowForm(false); setEditingBooking(null); }}
+          isLoading={createMutation.isPending || updateMutation.isPending}
+          title={editingBooking ? 'Edit Booking' : 'Create Booking'}
+        />
+      )}
+    </div>
+  );
+}
+
+function BookingTable({ bookings, onEdit, onDelete, onConfirm, onCancel }: { 
+  bookings: Booking[]; 
+  onEdit: (booking: Booking) => void; 
+  onDelete: (booking: Booking) => void; 
+  onConfirm: (booking: Booking) => void; 
+  onCancel: (booking: Booking) => void; 
+}) {
+  if (bookings.length === 0) {
+    return (
+      <div className="text-center py-12">
+        <CalendarIcon className="w-12 h-12 mx-auto text-gray-300 mb-4" />
+        <p className="text-gray-500">No bookings found</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full" role="table">
+        <thead>
+          <tr className="border-b border-gray-200">
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Booking</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Room</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date & Time</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Booked By</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+            <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-200">
+          {bookings.map((booking) => {
+            const config = statusConfig[booking.status] || statusConfig.PENDING;
+            return (
+              <tr key={booking.id} className="hover:bg-gray-50">
+                <td className="px-4 py-4">
+                  <p className="font-medium text-gray-900">{booking.title}</p>
+                  {booking.description && <p className="text-sm text-gray-500 truncate max-w-xs">{booking.description}</p>}
+                </td>
+                <td className="px-4 py-4">
+                  <span className="flex items-center space-x-1 text-gray-700">
+                    <Building2 className="w-4 h-4" aria-hidden="true" />
+                    <span>{booking.room?.name}</span>
+                  </span>
+                </td>
+                <td className="px-4 py-4 text-gray-700">
+                  <div className="flex items-center space-x-1">
+                    <CalendarIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{format(parseISO(booking.startTime), 'MMM d, yyyy')}</span>
+                  </div>
+                  <div className="flex items-center space-x-1 mt-1">
+                    <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{format(parseISO(booking.startTime), 'h:mm a')} - {format(parseISO(booking.endTime), 'h:mm a')}</span>
+                  </div>
+                </td>
+                <td className="px-4 py-4">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center">
+                      <User className="w-4 h-4 text-gray-500" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-gray-900">{booking.user?.name || 'Unknown'}</p>
+                      <p className="text-sm text-gray-500">{booking.user?.email}</p>
+                    </div>
+                  </div>
+                </td>
+                <td className="px-4 py-4 text-gray-700 font-medium">${Number(booking.totalAmount).toFixed(2)}</td>
+                <td className="px-4 py-4">
+                  <Badge variant={config.variant} className="flex items-center space-x-1">
+                    {config.icon}
+                    <span>{booking.status}</span>
+                  </Badge>
+                </td>
+                <td className="px-4 py-4 text-right">
+                  <div className="flex items-center justify-end space-x-2">
+                    <button
+                      onClick={() => onEdit(booking)}
+                      className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
+                      aria-label="Edit booking"
+                    >
+                      <Edit className="w-5 h-5" />
+                    </button>
+                    {booking.status === 'PENDING' && (
+                      <>
+                        <button
+                          onClick={() => onConfirm(booking)}
+                          className="p-2 text-green-600 hover:bg-green-50 rounded-lg"
+                          aria-label="Confirm booking"
+                        >
+                          <CheckCircle className="w-5 h-5" />
+                        </button>
+                        <button
+                          onClick={() => onCancel(booking)}
+                          className="p-2 text-red-600 hover:bg-red-50 rounded-lg"
+                          aria-label="Cancel booking"
+                        >
+                          <XCircle className="w-5 h-5" />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      onClick={() => onDelete(booking)}
+                      className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg"
+                      aria-label="Delete booking"
+                    >
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BookingCalendar({ events }: { events: any[] }) {
+  return (
+    <div className="card p-4">
+      <FullCalendar
+        plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
+        initialView="timeGridWeek"
+        headerToolbar={{
+          left: 'prev,next today',
+          center: 'title',
+          right: 'timeGridWeek,timeGridDay,dayGridMonth',
+        }}
+        events={events}
+        eventContent={(eventInfo) => (
+          <div className="px-1 py-0.5">
+            <div className="font-xs truncate">{eventInfo.event.title}</div>
+            <div className="text-xs opacity-80">
+              {format(new Date(eventInfo.event.start), 'h:mm a')} - {format(new Date(eventInfo.event.end), 'h:mm a')}
+              {eventInfo.event.extendedProps.roomName && (
+                <span> • {eventInfo.event.extendedProps.roomName}</span>
+              )}
+            </div>
+          </div>
+        )}
+        eventBackgroundColor={(eventInfo) => eventInfo.event.extendedProps.backgroundColor || '#3b82f6'}
+        eventBorderColor={(eventInfo) => eventInfo.event.extendedProps.borderColor || '#2563eb'}
+        eventTextColor="#ffffff"
+        height="auto"
+        slotMinTime="06:00:00"
+        slotMaxTime="22:00:00"
+        allDaySlot={false}
+        selectable={false}
+        eventClick={(info) => {
+          // Navigate to booking detail
+        }}
+        nowIndicator={true}
+        businessHours={{
+          daysOfWeek: [1, 2, 3, 4, 5],
+          startTime: '08:00',
+          endTime: '18:00',
+        }}
+      />
+    </div>
+  );
+}
+
+function BookingForm({ rooms, initialData, onSubmit, onClose, isLoading, title }: { 
+  rooms: Room[]; 
+  initialData?: Partial<BookingFormData>; 
+  onSubmit: (data: BookingFormData) => Promise<void>; 
+  onClose: () => void; 
+  isLoading?: boolean; 
+  title: string; 
+}) {
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+
+  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<BookingFormData>({
+    resolver: zodResolver(bookingSchema),
+    defaultValues: {
+      roomId: '',
+      title: '',
+      description: '',
+      startTime: '',
+      endTime: '',
+      ...initialData,
+    },
+  });
+
+  const roomId = watch('roomId');
+  const startTime = watch('startTime');
+  const endTime = watch('endTime');
+
+  const selectedRoom = rooms.find(r => r.id === roomId);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-4 border-b border-gray-200 sticky top-0 bg-white z-10">
+          <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
+          <button onClick={onClose} className="p-2 text-gray-500 hover:text-gray-700 rounded-lg" aria-label="Close">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        
+        <form onSubmit={handleSubmit(onSubmit)} className="p-4 space-y-6" noValidate>
+          <div>
+            <Label htmlFor="roomId">Room</Label>
+            <Select
+              {...register('roomId')}
+              id="roomId"
+              options={rooms.filter(r => r.isActive).map(room => ({
+                value: room.id,
+                label: `${room.name} (${room.capacity} people, $${Number(room.basePrice)}/hr)`
+              }))}
+              placeholder="Select a room"
+              error={errors.roomId}
+            />
+          </div>
+
+          <div>
+            <Label htmlFor="title">Event Title</Label>
+            <Input {...register('title')} id="title" placeholder="e.g., Annual Conference 2024" error={errors.title} />
+          </div>
+
+          <div>
+            <Label htmlFor="description">Description (optional)</Label>
+            <textarea {...register('description')} id="description" rows={3} className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors" />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <Label htmlFor="startTime">Start Date & Time</Label>
+              <Input
+                {...register('startTime')}
+                id="startTime"
+                type="datetime-local"
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors"
+                error={errors.startTime}
+              />
+            </div>
+            <div>
+              <Label htmlFor="endTime">End Date & Time</Label>
+              <Input
+                {...register('endTime')}
+                id="endTime"
+                type="datetime-local"
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors"
+                error={errors.endTime}
+              />
+            </div>
+          </div>
+
+          {selectedRoom && startTime && endTime && (
+            <div className="p-4 bg-gray-50 rounded-xl">
+              <h4 className="font-medium text-gray-900 mb-2">Booking Summary</h4>
+              <div className="space-y-1 text-sm">
+                <p><span className="font-medium">Room:</span> {selectedRoom.name}</p>
+                <p><span className="font-medium">Date:</span> {format(parseISO(startTime), 'MMMM d, yyyy')}</p>
+                <p><span className="font-medium">Time:</span> {format(parseISO(startTime), 'h:mm a')} - {format(parseISO(endTime), 'h:mm a')}</p>
+                <p><span className="font-medium">Duration:</span> {(new Date(endTime).getTime() - new Date(startTime).getTime()) / (1000 * 60 * 60)} hour(s)</p>
+                <p className="font-medium"><span className="font-medium">Estimated Cost:</span> ${(Number(selectedRoom.basePrice) * (new Date(endTime).getTime() - new Date(startTime).getTime()) / (1000 * 60 * 60)).toFixed(2)}</p>
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>Cancel</Button>
+            <Button type="submit" disabled={isLoading}>
+              {isLoading ? 'Saving...' : initialData?.roomId ? 'Update Booking' : 'Create Booking'}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// Import missing dependencies
+import { dayGridPlugin, timeGridPlugin, interactionPlugin } from '@fullcalendar/react';
+import { FullCalendar } from '@fullcalendar/react';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import timeGridPlugin from '@fullcalendar/timegrid';
+import interactionPlugin from '@fullcalendar/interaction';

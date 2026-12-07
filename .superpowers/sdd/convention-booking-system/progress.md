@@ -83,7 +83,8 @@ Task 1.5: complete (commits e93b96d, review clean)
 Task 1.6: complete (commits e2e2880, 596e663, review clean)
 Task 2.1: complete (commits a104aee, review clean)
 Task 2.2: complete (commits b14cf40, review clean)
-Task 2.3: Not started
+Task 2.3: complete (commits 89a4dc6, review clean)
+Task 3.1: Not started
 Task 1.4: Not started
 Task 1.5: Not started
 Task 1.6: Not started

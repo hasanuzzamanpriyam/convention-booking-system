@@ -1,0 +1,187 @@
+import { useParams } from 'react-router-dom';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from '@services/api';
+import { Booking, Resource } from '@types';
+import { format, parseISO } from 'date-fns';
+import { Calendar, Clock, MapPin, Building2, User, DollarSign, CheckCircle, XCircle, ArrowLeft, Edit } from 'lucide-react';
+import { Badge } from '@components/ui/Badge';
+import { NavLink } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { Card } from '@components/ui/Card';
+import { Button } from '@components/ui/Button';
+
+export default function BookingDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
+
+  const { data: booking, isLoading } = useQuery({
+    queryKey: ['booking', id],
+    queryFn: () => api.get<Booking>(`/bookings/${id}`),
+    enabled: !!id,
+  });
+
+  const confirmMutation = useMutation({
+    mutationFn: () => api.post(`/bookings/${id}/confirm`),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['booking', id] }); toast.success('Booking confirmed'); },
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: (reason: string) => api.post(`/bookings/${id}/cancel`, { reason }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['booking', id] }); toast.success('Booking cancelled'); },
+  });
+
+  if (isLoading) return <div className="animate-pulse space-y-4"><div className="h-8 bg-gray-200 rounded w-1/4" /></div>;
+  if (!booking) return <div className="text-center py-12"><p className="text-gray-500">Booking not found</p></div>;
+
+  const statusConfig: Record<string, { variant: 'success' | 'warning' | 'danger' | 'gray'; label: string }> = {
+    CONFIRMED: { variant: 'success', label: 'Confirmed' },
+    PENDING: { variant: 'warning', label: 'Pending' },
+    CANCELLED: { variant: 'danger', label: 'Cancelled' },
+    COMPLETED: { variant: 'gray', label: 'Completed' },
+  };
+
+  const config = statusConfig[booking.status] || statusConfig.PENDING;
+
+  return (
+    <div className="space-y-6">
+      <NavLink to="/bookings" className="btn-ghost inline-flex items-center space-x-2">
+        <ArrowLeft className="w-4 h-4" />
+        <span>Back to Bookings</span>
+      </NavLink>
+
+      <Card>
+        <div className="p-6 border-b border-gray-200">
+          <div className="flex items-start justify-between">
+            <div className="flex-1">
+              <div className="flex items-center space-x-3 mb-2">
+                <h1 className="text-2xl font-bold text-gray-900">{booking.title}</h1>
+                <Badge variant={config.variant}>{config.label}</Badge>
+              </div>
+              {booking.description && <p className="text-gray-600">{booking.description}</p>}
+            </div>
+            <NavLink to={`/bookings/${booking.id}/edit`} className="btn-secondary">
+              <Edit className="w-4 h-4 mr-2" />
+              Edit
+            </NavLink>
+          </div>
+        </div>
+
+        <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 border-b border-gray-200">
+          <div>
+            <p className="text-sm text-gray-500">Room</p>
+            <p className="font-medium text-gray-900 flex items-center space-x-2">
+              <Building2 className="w-5 h-5 text-gray-400" />
+              <span>{booking.room?.name}</span>
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-500">Date & Time</p>
+            <div className="space-y-1">
+              <p className="font-medium text-gray-900 flex items-center space-x-2">
+                <Calendar className="w-5 h-5 text-gray-400" />
+                <span>{format(parseISO(booking.startTime), 'MMMM d, yyyy')}</span>
+              </p>
+              <p className="font-medium text-gray-900 flex items-center space-x-2">
+                <Clock className="w-5 h-5 text-gray-400" />
+                <span>{format(parseISO(booking.startTime), 'h:mm a')} - {format(parseISO(booking.endTime), 'h:mm a')}</span>
+              </p>
+            </div>
+          </div>
+          <div>
+            <p className="text-sm text-gray-500">Booked By</p>
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
+                <User className="w-5 h-5 text-gray-500" />
+              </div>
+              <div>
+                <p className="font-medium text-gray-900">{booking.user?.name || 'Unknown'}</p>
+                <p className="text-sm text-gray-500">{booking.user?.email}</p>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p className="text-sm text-gray-500">Total Amount</p>
+            <p className="text-2xl font-bold text-gray-900">${Number(booking.totalAmount).toFixed(2)}</p>
+          </div>
+        </div>
+
+        {booking.resources && booking.resources.length > 0 && (
+          <div className="p-6 border-b border-gray-200">
+            <h3 className="text-lg font-medium text-gray-900 mb-4">Resources</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-gray-200">
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Resource</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Qty</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Unit Price</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-200">
+                  {booking.resources.map(br => (
+                    <tr key={br.id}>
+                      <td className="px-4 py-3">{br.resource?.name}</td>
+                      <td className="px-4 py-3">{br.quantity}</td>
+                      <td className="px-4 py-3">${Number(br.unitPrice).toFixed(2)}</td>
+                      <td className="px-4 py-3 font-medium">${Number(br.totalPrice).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {booking.event && (
+          <div className="p-6 border-b border-gray-200">
+            <h3 className="text-lg font-medium text-gray-900 mb-2">Linked Event</h3>
+            <NavLink to={`/events/${booking.event.id}`} className="text-primary-600 hover:text-primary-500">
+              {booking.event.name}
+            </NavLink>
+          </div>
+        )}
+
+        {booking.invoice && (
+          <div className="p-6">
+            <h3 className="text-lg font-medium text-gray-900 mb-2">Invoice</h3>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="font-medium text-gray-900">{booking.invoice.invoiceNumber}</p>
+                <p className="text-sm text-gray-500">Due: {format(parseISO(booking.invoice.dueDate), 'MMM d, yyyy')}</p>
+              </div>
+              <div className="flex items-center space-x-4">
+                <Badge variant={
+                  booking.invoice.status === 'PAID' ? 'success' :
+                  booking.invoice.status === 'OVERDUE' ? 'danger' :
+                  booking.invoice.status === 'SENT' ? 'warning' : 'gray'
+                }>{booking.invoice.status}</Badge>
+                <NavLink to={`/invoices/${booking.invoice.id}`} className="btn-secondary">View</NavLink>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {(booking.status === 'PENDING') && (
+          <div className="p-6 border-t border-gray-200 flex justify-end space-x-3">
+            <Button
+              variant="danger"
+              onClick={() => cancelMutation.mutate(prompt('Cancellation reason:') || '')}
+              disabled={cancelMutation.isPending}
+            >
+              <XCircle className="w-4 h-4 mr-2" />
+              Cancel
+            </Button>
+            <Button
+              onClick={() => confirmMutation.mutate()}
+              disabled={confirmMutation.isPending}
+            >
+              <CheckCircle className="w-4 h-4 mr-2" />
+              Confirm
+            </Button>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}

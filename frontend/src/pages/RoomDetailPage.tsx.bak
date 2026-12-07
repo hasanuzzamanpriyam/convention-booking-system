@@ -1,0 +1,104 @@
+import { useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@services/api';
+import { Room } from '@types';
+import { Users, DollarSign, MapPin, Calendar, Edit, ArrowLeft } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
+import { NavLink } from 'react-router-dom';
+import { Card } from '@components/ui/Card';
+import { Badge } from '@components/ui/Badge';
+
+const roomTypeLabels: Record<string, string> = {
+  MEETING_ROOM: 'Meeting Room',
+  BALLROOM: 'Ballroom',
+  CONFERENCE_HALL: 'Conference Hall',
+  BREAKOUT_ROOM: 'Breakout Room',
+  EXHIBITION_HALL: 'Exhibition Hall',
+  OTHER: 'Other',
+};
+
+export default function RoomDetailPage() {
+  const { id } = useParams<{ id: string }>();
+
+  const { data: room, isLoading } = useQuery({
+    queryKey: ['room', id],
+    queryFn: () => api.get<Room>(`/rooms/${id}`),
+    enabled: !!id,
+  });
+
+  if (isLoading) return <div className="animate-pulse space-y-4"><div className="h-8 bg-gray-200 rounded w-1/4" /><div className="h-64 bg-gray-200 rounded" /></div>;
+  if (!room) return <div className="text-center py-12"><p className="text-gray-500">Room not found</p></div>;
+
+  return (
+    <div className="space-y-6">
+      <NavLink to="/rooms" className="btn-ghost inline-flex items-center space-x-2">
+        <ArrowLeft className="w-4 h-4" />
+        <span>Back to Rooms</span>
+      </NavLink>
+
+      <Card>
+        <div className="p-6 border-b border-gray-200">
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="flex items-center space-x-3 mb-2">
+                <h1 className="text-2xl font-bold text-gray-900">{room.name}</h1>
+                <Badge variant="info">{roomTypeLabels[room.roomType] || room.roomType}</Badge>
+                {!room.isActive && <Badge variant="gray">Inactive</Badge>}
+              </div>
+              <p className="text-gray-600">{room.description || 'No description provided'}</p>
+            </div>
+            <NavLink to={`/rooms/${room.id}/edit`} className="btn-secondary">
+              <Edit className="w-4 h-4 mr-2" />
+              Edit
+            </NavLink>
+          </div>
+        </div>
+
+        <div className="p-6 grid grid-cols-1 md:grid-cols-4 gap-6 border-b border-gray-200">
+          <div>
+            <p className="text-sm text-gray-500">Capacity</p>
+            <p className="font-medium text-gray-900 flex items-center space-x-2">
+              <span className="w-5 h-5 text-gray-400">👥</span>
+              <span>{room.capacity}</span>
+            </p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-500">Floor</p>
+            <p className="font-medium text-gray-900">{room.floor !== null ? `Floor ${room.floor}` : 'N/A'}</p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-500">Price/Hour</p>
+            <p className="text-2xl font-bold text-gray-900">${Number(room.basePrice).toFixed(2)}</p>
+          </div>
+          <div>
+            <p className="text-sm text-gray-500">Status</p>
+            <p className="text-lg font-bold text-gray-900">
+              <Badge variant={room.isActive ? 'success' : 'gray'}>
+                {room.isActive ? 'Active' : 'Inactive'}
+              </Badge>
+            </p>
+          </div>
+        </div>
+
+        {room.amenities.length > 0 && (
+          <div className="p-6 border-b border-gray-200">
+            <h3 className="text-sm font-medium text-gray-900 mb-3">Amenities</h3>
+            <div className="flex flex-wrap gap-2">
+              {room.amenities.map(amenity => (
+                <span key={amenity} className="px-3 py-1 text-sm bg-gray-100 text-gray-700 rounded-full">{amenity}</span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="p-6">
+          <h3 className="text-lg font-semibold text-gray-900 mb-4">Availability Calendar (Coming Soon)</h3>
+          <div className="bg-gray-50 rounded-xl p-12 text-center text-gray-500">
+            <span className="w-12 h-12 mx-auto text-gray-300 mb-4">📅</span>
+            <p>FullCalendar integration for availability viewing</p>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}

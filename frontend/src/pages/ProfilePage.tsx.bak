@@ -1,0 +1,217 @@
+import { User, Mail, Lock, Camera, Save, X } from 'lucide-react';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { useAuth } from '@hooks/useAuth';
+import { Card } from '@components/ui/Card';
+import { Button } from '@components/ui/Button';
+import { Input } from '@components/ui/Input';
+import { Label } from '@components/ui/Label';
+import toast from 'react-hot-toast';
+
+const profileSchema = z.object({
+  name: z.string().min(2, 'Name must be at least 2 characters'),
+  email: z.string().email('Invalid email address'),
+  currentPassword: z.string().optional(),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters').optional(),
+  confirmPassword: z.string().optional(),
+}).refine(data => !data.newPassword || data.newPassword === data.confirmPassword, {
+  message: 'Passwords do not match',
+  path: ['confirmPassword'],
+});
+
+type ProfileFormData = z.infer<typeof profileSchema>;
+
+export default function ProfilePage() {
+  const { user, refreshSession } = useAuth();
+  const [activeTab, setActiveTab] = useState<'profile' | 'security'>('profile');
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(user?.avatarUrl || null);
+
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<ProfileFormData>({
+    resolver: zodResolver(profileSchema),
+    defaultValues: {
+      name: user?.name || '',
+      email: user?.email || '',
+      currentPassword: '',
+      newPassword: '',
+      confirmPassword: '',
+    },
+  });
+
+  const onSubmit = async (data: ProfileFormData) => {
+    try {
+      // TODO: Implement profile update API
+      toast.success('Profile updated successfully!');
+      await refreshSession();
+    } catch (error: any) {
+      toast.error(error?.message || 'Failed to update profile');
+    }
+  };
+
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setAvatarPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Profile</h1>
+        <p className="text-gray-600">Manage your account settings</p>
+      </div>
+
+      <div className="flex space-x-4 border-b border-gray-200">
+        <button
+          onClick={() => setActiveTab('profile')}
+          className={`py-4 px-1 border-b-2 font-medium text-sm ${activeTab === 'profile' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+        >
+          Profile
+        </button>
+        <button
+          onClick={() => setActiveTab('security')}
+          className={`py-4 px-1 border-b-2 font-medium text-sm ${activeTab === 'security' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+        >
+          Security
+        </button>
+      </div>
+
+      {activeTab === 'profile' && (
+        <Card className="p-6">
+          <div className="flex items-center space-x-6 mb-6">
+            <div className="relative">
+              <div className="w-24 h-24 rounded-full bg-gray-100 flex items-center justify-center overflow-hidden">
+                {avatarPreview ? (
+                  <img src={avatarPreview} alt="Avatar preview" className="w-full h-full object-cover" />
+                ) : user?.avatarUrl ? (
+                  <img src={user?.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-3xl font-medium text-gray-500">
+                    {user?.name?.charAt(0).toUpperCase() || user?.email?.charAt(0).toUpperCase()}
+                  </span>
+                )}
+              </div>
+              <label className="absolute bottom-0 right-0 p-2 bg-primary-600 text-white rounded-full cursor-pointer hover:bg-primary-700 transition-colors">
+                <Camera className="w-5 h-5" />
+                <input type="file" accept="image/*" onChange={handleAvatarChange} className="sr-only" />
+              </label>
+            </div>
+            <div className="flex-1">
+              <h2 className="text-xl font-bold text-gray-900">Profile Information</h2>
+              <p className="text-gray-600 mt-1">Update your personal information</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 max-w-xl">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div>
+                <Label htmlFor="name">Full Name</Label>
+                <Input {...register('name')} id="name" error={errors.name} />
+              </div>
+              <div>
+                <Label htmlFor="email">Email</Label>
+                <Input {...register('email')} id="email" type="email" error={errors.email} />
+              </div>
+            </div>
+
+            <div>
+              <Label htmlFor="avatarUrl">Avatar URL</Label>
+              <Input
+                {...register('avatarUrl')}
+                id="avatarUrl"
+                placeholder="https://example.com/avatar.png"
+                disabled
+              />
+              <p className="text-xs text-gray-500 mt-1">Upload an image above to update your avatar</p>
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200">
+              <Button type="button" variant="secondary" onClick={() => { /* reset form */ }}>
+                Cancel
+              </Button>
+              <Button type="submit" isLoading={isSubmitting}>
+                <Save className="w-4 h-4 mr-2" />
+                Save Changes
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      {activeTab === 'security' && (
+        <Card className="p-6">
+          <div className="flex items-center space-x-4 mb-6">
+            <div className="p-3 bg-red-100 rounded-xl">
+              <Lock className="w-6 h-6 text-red-600" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-gray-900">Security</h2>
+              <p className="text-gray-600 mt-1">Manage your password and security settings</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 max-w-xl">
+            <div>
+              <Label htmlFor="currentPassword">Current Password</Label>
+              <Input
+                {...register('currentPassword')}
+                id="currentPassword"
+                type="password"
+                placeholder="Enter current password"
+                error={errors.currentPassword}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div>
+                <Label htmlFor="newPassword">New Password</Label>
+                <Input
+                  {...register('newPassword')}
+                  id="newPassword"
+                  type="password"
+                  placeholder="Enter new password (min 8 chars)"
+                  error={errors.newPassword}
+                />
+              </div>
+              <div>
+                <Label htmlFor="confirmPassword">Confirm New Password</Label>
+                <Input
+                  {...register('confirmPassword')}
+                  id="confirmPassword"
+                  type="password"
+                  placeholder="Confirm new password"
+                  error={errors.confirmPassword}
+                />
+              </div>
+            </div>
+
+            <div className="p-4 bg-gray-50 rounded-lg">
+              <h3 className="font-medium text-gray-900 mb-2">Two-Factor Authentication</h3>
+              <p className="text-sm text-gray-600 mb-4">Add an extra layer of security to your account</p>
+              <Button variant="secondary">Enable 2FA</Button>
+            </div>
+
+            <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200">
+              <Button type="button" variant="secondary" onClick={() => { /* reset form */ }}>
+                Cancel
+              </Button>
+              <Button type="submit" isLoading={isSubmitting}>
+                <Save className="w-4 h-4 mr-2" />
+                Update Password
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+import { useState } from 'react';
+import { Lock } from 'lucide-react';

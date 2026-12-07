@@ -1,0 +1,506 @@
+import { Plus, Search, Filter, X, Calendar, Edit, Trash2, Building2 } from 'lucide-react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from '@services/api';
+import { Room } from '@types';
+import { Card } from '@components/ui/Card';
+import { Button } from '@components/ui/Button';
+import { Input } from '@components/ui/Input';
+import { Badge } from '@components/ui/Badge';
+import { Select } from '@components/ui/Select';
+import { Label } from '@components/ui/Label';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+
+const roomSchema = z.object({
+  name: z.string().min(1).max(100),
+  description: z.string().max(1000).optional(),
+  capacity: z.number().int().positive(),
+  floor: z.number().int().optional(),
+  roomType: z.enum(['MEETING_ROOM', 'BALLROOM', 'CONFERENCE_HALL', 'BREAKOUT_ROOM', 'EXHIBITION_HALL', 'OTHER']),
+  amenities: z.array(z.string()).default([]),
+  basePrice: z.number().nonnegative(),
+  isActive: z.boolean().default(true),
+});
+
+type RoomFormData = z.infer<typeof roomSchema>;
+
+const roomTypeLabels: Record<string, string> = {
+  MEETING_ROOM: 'Meeting Room',
+  BALLROOM: 'Ballroom',
+  CONFERENCE_HALL: 'Conference Hall',
+  BREAKOUT_ROOM: 'Breakout Room',
+  EXHIBITION_HALL: 'Exhibition Hall',
+  OTHER: 'Other',
+};
+
+const AMENITY_OPTIONS = [
+  'Projector', 'Screen', 'Whiteboard', 'Video Conference', 'Audio System',
+  'WiFi', 'Air Conditioning', 'Heating', 'Natural Light', 'Blackout Curtains',
+  'Podium', 'Microphone', 'Recording Equipment', 'Translation Booth', 'Catering Prep',
+];
+
+export default function RoomsPage() {
+  const queryClient = useQueryClient();
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const [filters, setFilters] = useState({
+    search: '',
+    roomType: '',
+    minCapacity: '',
+    isActive: '',
+  });
+  const [showForm, setShowForm] = useState(false);
+  const [editingRoom, setEditingRoom] = useState<Room | null>(null);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['rooms', filters],
+    queryFn: () => api.getPaginated<Room>('/rooms', { ...filters, limit: 100 }),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (data: any) => api.post<Room>('/rooms', data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rooms'] });
+      setShowForm(false);
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) => api.patch<Room>(`/rooms/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rooms'] });
+      setEditingRoom(null);
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => api.delete(`/rooms/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rooms'] });
+    },
+  });
+
+  const { register, handleSubmit, formState: { errors } } = useForm<RoomFormData>({
+    resolver: zodResolver(roomSchema),
+    defaultValues: {
+      name: '',
+      description: '',
+      capacity: 10,
+      floor: undefined,
+      roomType: 'MEETING_ROOM',
+      amenities: [],
+      basePrice: 0,
+      isActive: true,
+      ...editingRoom,
+    },
+  });
+
+  const [amenities, setAmenities] = useState<string[]>(editingRoom?.amenities || []);
+
+  const toggleAmenity = (amenity: string) => {
+    setAmenities(prev => prev.includes(amenity) ? prev.filter(a => a !== amenity) : [...prev, amenity]);
+  };
+
+  const onSubmit = async (data: RoomFormData) => {
+    await onSubmit({ ...data, amenities });
+  };
+
+  const handleDelete = (room: Room) => {
+    if (confirm(`Are you sure you want to delete "${room.name}"?`)) {
+      deleteMutation.mutate(room.id);
+    }
+  };
+
+  const rooms = data?.data || [];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Rooms</h1>
+          <p className="text-gray-600">Manage your venue spaces</p>
+        </div>
+        <Button onClick={() => { setEditingRoom(null); setShowForm(true); }}>
+          <Plus className="w-4 h-4 mr-2" />
+          Add Room
+        </Button>
+      </div>
+
+      <Card className="p-4">
+        <div className="flex flex-col sm:flex-row gap-4">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <Input
+              type="text"
+              placeholder="Search rooms..."
+              value={filters.search}
+              onChange={e => setFilters({ ...filters, search: e.target.value })}
+            />
+          </div>
+          <Select
+            value={filters.roomType}
+            onChange={e => setFilters({ ...filters, roomType: e.target.value })}
+            options={[
+              { value: '', label: 'All Types' },
+              { value: 'MEETING_ROOM', label: 'Meeting Room' },
+              { value: 'BALLROOM', label: 'Ballroom' },
+              { value: 'CONFERENCE_HALL', label: 'Conference Hall' },
+              { value: 'BREAKOUT_ROOM', label: 'Breakout Room' },
+              { value: 'EXHIBITION_HALL', label: 'Exhibition Hall' },
+              { value: 'OTHER', label: 'Other' },
+            ]}
+            placeholder="All Types"
+          />
+          <Input
+            type="number"
+            placeholder="Min capacity"
+            value={filters.minCapacity}
+            onChange={e => setFilters({ ...filters, minCapacity: e.target.value })}
+            className="w-auto"
+          />
+          <Select
+            value={filters.isActive}
+            onChange={e => setFilters({ ...filters, isActive: e.target.value })}
+            options={[
+              { value: '', label: 'All Status' },
+              { value: 'true', label: 'Active' },
+              { value: 'false', label: 'Inactive' },
+            ]}
+            placeholder="All Status"
+          />
+          {(filters.search || filters.roomType || filters.minCapacity || filters.isActive) && (
+            <Button variant="ghost" onClick={() => setFilters({ search: '', roomType: '', minCapacity: '', isActive: '' })}>
+              <X className="w-4 h-4 mr-1" /> Clear
+            </Button>
+          )}
+        </div>
+      </Card>
+
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex space-x-2">
+          <Button
+            variant={viewMode === 'grid' ? 'primary' : 'secondary'}
+            onClick={() => setViewMode('grid')}
+            aria-label="Grid view"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
+          </Button>
+          <Button
+            variant={viewMode === 'table' ? 'primary' : 'secondary'}
+            onClick={() => setViewMode('table')}
+            aria-label="Table view"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+          </Button>
+        </div>
+      </div>
+
+      {viewMode === 'grid' ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {rooms.map(room => (
+            <RoomCard
+              key={room.id}
+              room={room}
+              onEdit={setEditingRoom}
+              onDelete={handleDelete}
+              onViewAvailability={() => { /* navigate to detail */ }}
+            />
+          ))}
+        </div>
+      ) : (
+        <RoomTable
+          rooms={rooms}
+          onEdit={setEditingRoom}
+          onDelete={handleDelete}
+          onViewAvailability={() => { /* navigate to detail */ }}
+        />
+      )}
+
+      {showForm && (
+        <RoomForm
+          initialData={editingRoom || undefined}
+          onSubmit={handleSubmit(onSubmit)}
+          onClose={() => { setShowForm(false); setEditingRoom(null); }}
+          isLoading={createMutation.isPending || updateMutation.isPending}
+          title={editingRoom ? 'Edit Room' : 'Create Room'}
+        />
+      )}
+    </div>
+  );
+}
+
+function RoomCard({ room, onEdit, onDelete, onViewAvailability }: { room: Room; onEdit: (room: Room) => void; onDelete: (room: Room) => void; onViewAvailability: (room: Room) => void }) {
+  return (
+    <Card className="p-6 hover:shadow-md transition-shadow">
+      <div className="flex items-start justify-between">
+        <div className="flex-1">
+          <div className="flex items-center space-x-3 mb-2">
+            <h3 className="text-lg font-semibold text-gray-900">{room.name}</h3>
+            <Badge variant="info">{roomTypeLabels[room.roomType] || room.roomType}</Badge>
+            {!room.isActive && <Badge variant="gray">Inactive</Badge>}
+          </div>
+          <p className="text-gray-600 mb-4 line-clamp-2">{room.description || 'No description'}</p>
+          
+          <div className="flex flex-wrap items-center space-x-6 text-sm text-gray-500">
+            <span className="flex items-center space-x-1">
+              <span className="w-4 h-4" aria-hidden="true">👥</span>
+              <span>Capacity: {room.capacity}</span>
+            </span>
+            {room.floor !== null && (
+              <span className="flex items-center space-x-1">
+                <span className="w-4 h-4" aria-hidden="true">📍</span>
+                <span>Floor {room.floor}</span>
+              </span>
+            )}
+            <span className="flex items-center space-x-1">
+              <span className="w-4 h-4" aria-hidden="true">$</span>
+              <span>${Number(room.basePrice)}/hr</span>
+            </span>
+            {room.amenities.length > 0 && (
+              <span className="flex items-center space-x-1">
+                <span className="text-xs bg-gray-100 px-2 py-0.5 rounded">{room.amenities.length} amenities</span>
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center space-x-2 ml-4">
+          <button
+            onClick={() => onViewAvailability(room)}
+            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+            aria-label="View availability"
+          >
+            <Calendar className="w-5 h-5" />
+          </button>
+          <button
+            onClick={() => onEdit(room)}
+            className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+            aria-label="Edit room"
+          >
+            <Edit className="w-5 h-5" />
+          </button>
+          <button
+            onClick={() => onDelete(room)}
+            className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+            aria-label="Delete room"
+          >
+            <Trash2 className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function RoomTable({ rooms, onEdit, onDelete, onViewAvailability }: { rooms: Room[]; onEdit: (room: Room) => void; onDelete: (room: Room) => void; onViewAvailability: (room: Room) => void }) {
+  if (rooms.length === 0) {
+    return (
+      <div className="text-center py-12">
+        <Building2 className="w-12 h-12 mx-auto text-gray-300 mb-4" />
+        <p className="text-gray-500">No rooms found. Create your first room to get started.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full" role="table">
+        <thead>
+          <tr className="border-b border-gray-200">
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Room</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Capacity</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Floor</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price/hr</th>
+            <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+            <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-200">
+          {rooms.map((room) => (
+            <tr key={room.id} className="hover:bg-gray-50">
+              <td className="px-4 py-4">
+                <div>
+                  <p className="font-medium text-gray-900">{room.name}</p>
+                  <p className="text-sm text-gray-500 truncate max-w-xs">{room.description || 'No description'}</p>
+                </div>
+              </td>
+              <td className="px-4 py-4">
+                <Badge variant="info">{roomTypeLabels[room.roomType] || room.roomType}</Badge>
+              </td>
+              <td className="px-4 py-4">
+                <span className="flex items-center space-x-1 text-gray-700">
+                  <span className="w-4 h-4" aria-hidden="true">👥</span>
+                  <span>{room.capacity}</span>
+                </span>
+              </td>
+              <td className="px-4 py-4 text-gray-700">
+                {room.floor !== null ? `Floor ${room.floor}` : '—'}
+              </td>
+              <td className="px-4 py-4 text-gray-700">
+                ${Number(room.basePrice)}/hr
+              </td>
+              <td className="px-4 py-4">
+                <Badge variant={room.isActive ? 'success' : 'gray'}>
+                  {room.isActive ? 'Active' : 'Inactive'}
+                </Badge>
+              </td>
+              <td className="px-4 py-4 text-right">
+                <div className="flex items-center justify-end space-x-2">
+                  <button
+                    onClick={() => onViewAvailability(room)}
+                    className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
+                    aria-label="View availability"
+                  >
+                    <Calendar className="w-5 h-5" />
+                  </button>
+                  <button
+                    onClick={() => onEdit(room)}
+                    className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
+                    aria-label="Edit room"
+                  >
+                    <Edit className="w-5 h-5" />
+                  </button>
+                  <button
+                    onClick={() => onDelete(room)}
+                    className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg"
+                    aria-label="Delete room"
+                  >
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function RoomForm({ initialData, onSubmit, onClose, isLoading, title }: { 
+  initialData?: Room; 
+  onSubmit: (data: RoomFormData) => Promise<void>; 
+  onClose: () => void; 
+  isLoading?: boolean; 
+  title: string; 
+}) {
+  const [amenities, setAmenities] = useState<string[]>(initialData?.amenities || []);
+
+  const { register, handleSubmit, formState: { errors } } = useForm<RoomFormData>({
+    resolver: zodResolver(roomSchema),
+    defaultValues: {
+      name: '',
+      description: '',
+      capacity: 10,
+      floor: undefined,
+      roomType: 'MEETING_ROOM',
+      amenities: [],
+      basePrice: 0,
+      isActive: true,
+      ...initialData,
+    },
+  });
+
+  const toggleAmenity = (amenity: string) => {
+    setAmenities(prev => prev.includes(amenity) ? prev.filter(a => a !== amenity) : [...prev, amenity]);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-4 border-b border-gray-200 sticky top-0 bg-white z-10">
+          <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
+          <button onClick={onClose} className="p-2 text-gray-500 hover:text-gray-700 rounded-lg" aria-label="Close">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        
+        <form onSubmit={handleSubmit(onSubmit)} className="p-4 space-y-6" noValidate>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <Label htmlFor="name">Room Name</Label>
+              <Input {...register('name')} id="name" error={errors.name?.message} />
+            </div>
+            <div>
+              <Label htmlFor="roomType">Room Type</Label>
+              <Select
+                {...register('roomType')}
+                id="roomType"
+                options={[
+                  { value: 'MEETING_ROOM', label: 'Meeting Room' },
+                  { value: 'BALLROOM', label: 'Ballroom' },
+                  { value: 'CONFERENCE_HALL', label: 'Conference Hall' },
+                  { value: 'BREAKOUT_ROOM', label: 'Breakout Room' },
+                  { value: 'EXHIBITION_HALL', label: 'Exhibition Hall' },
+                  { value: 'OTHER', label: 'Other' },
+                ]}
+                error={errors.roomType?.message}
+              />
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="description">Description</Label>
+            <textarea {...register('description')} id="description" rows={3} className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 transition-colors" />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <Label htmlFor="capacity">Capacity</Label>
+              <Input type="number" min="1" {...register('capacity', { valueAsNumber: true })} id="capacity" error={errors.capacity?.message} />
+            </div>
+            <div>
+              <Label htmlFor="floor">Floor (optional)</Label>
+              <Input type="number" {...register('floor', { valueAsNumber: true })} id="floor" error={errors.floor?.message} />
+            </div>
+            <div>
+              <Label htmlFor="basePrice">Base Price / Hour ($)</Label>
+              <Input type="number" min="0" step="0.01" {...register('basePrice', { valueAsNumber: true })} id="basePrice" error={errors.basePrice?.message} />
+            </div>
+          </div>
+
+          <div>
+            <Label className="block text-sm font-medium text-gray-700 mb-1">Amenities</Label>
+            <div className="flex flex-wrap gap-2">
+              {AMENITY_OPTIONS.map(amenity => (
+                <button
+                  key={amenity}
+                  type="button"
+                  onClick={() => setAmenities(prev => prev.includes(amenity) ? prev.filter(a => a !== amenity) : [...prev, amenity])}
+                  className={`px-3 py-1.5 text-sm rounded-full border transition-colors ${
+                    amenities.includes(amenity)
+                      ? 'bg-primary-100 border-primary-300 text-primary-700'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300'
+                  }`}
+                >
+                  {amenity}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center">
+            <input
+              {...register('isActive')}
+              id="isActive"
+              type="checkbox"
+              className="h-4 w-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+            />
+            <label htmlFor="isActive" className="ml-2 text-sm text-gray-700">Active</label>
+          </div>
+
+          <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={isLoading}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isLoading}>
+              {isLoading ? 'Saving...' : initialData ? 'Update Room' : 'Create Room'}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

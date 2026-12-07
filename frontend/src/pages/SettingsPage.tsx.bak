@@ -1,0 +1,119 @@
+import { Building2, Users, Shield, Bell, Palette, Globe, Key, Trash2 } from 'lucide-react';
+import { Card } from '@components/ui/Card';
+import { Button } from '@components/ui/Button';
+import { Input } from '@components/ui/Input';
+import { Label } from '@components/ui/Label';
+import { Select } from '@components/ui/Select';
+
+const settingsSections = [
+  {
+    title: 'General',
+    icon: Building2,
+    items: [
+      { label: 'Organization Name', key: 'name', type: 'text' },
+      { label: 'Organization Slug', key: 'slug', type: 'text', disabled: true },
+      { label: 'Timezone', key: 'timezone', type: 'select', options: ['UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Asia/Tokyo'] },
+      { label: 'Currency', key: 'currency', type: 'select', options: ['USD', 'EUR', 'GBP', 'CAD', 'AUD'] },
+    ],
+  },
+  {
+    title: 'Appearance',
+    icon: Palette,
+    items: [
+      { label: 'Primary Color', key: 'primaryColor', type: 'color' },
+      { label: 'Logo URL', key: 'logoUrl', type: 'text' },
+      { label: 'Favicon URL', key: 'faviconUrl', type: 'text' },
+    ],
+  },
+  {
+    title: 'Notifications',
+    icon: Bell,
+    items: [
+      { label: 'Email Notifications', key: 'emailNotifications', type: 'boolean' },
+      { label: 'Booking Confirmations', key: 'bookingConfirmations', type: 'boolean' },
+      { label: 'Payment Reminders', key: 'paymentReminders', type: 'boolean' },
+      { label: 'Event Reminders', key: 'eventReminders', type: 'boolean' },
+    ],
+  },
+  {
+    title: 'Security',
+    icon: Shield,
+    items: [
+      { label: 'Two-Factor Authentication', key: '2fa', type: 'boolean' },
+      { label: 'Session Timeout (minutes)', key: 'sessionTimeout', type: 'number' },
+      { label: 'Password Expiry (days)', key: 'passwordExpiry', type: 'number' },
+    ],
+  },
+  {
+    title: 'Danger Zone',
+    icon: Trash2,
+    items: [
+      { label: 'Delete Organization', key: 'deleteOrg', type: 'danger', description: 'Permanently delete your organization and all data' },
+    ],
+  },
+];
+
+export default function SettingsPage() {
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
+        <p className="text-gray-600">Manage your organization settings</p>
+      </div>
+
+      <div className="space-y-6">
+        {settingsSections.map((section) => (
+          <Card key={section.title}>
+            <div className="p-4 border-b border-gray-200">
+              <div className="flex items-center space-x-3">
+                <div className="p-2 bg-primary-100 rounded-lg">
+                  <section.icon className="w-5 h-5 text-primary-600" />
+                </div>
+                <h3 className="text-lg font-semibold text-gray-900">{section.title}</h3>
+              </div>
+            </div>
+            <div className="p-4 space-y-4">
+              {section.items.map((item) => (
+                <div key={item.key} className="flex items-center justify-between py-2">
+                  <div>
+                    <Label className="mb-0">{item.label}</Label>
+                    {item.description && <p className="text-xs text-gray-500">{item.description}</p>}
+                  </div>
+                  <div className="w-64">
+                    {item.type === 'text' && (
+                      <Input
+                        placeholder={item.placeholder || ''}
+                        disabled={item.disabled}
+                      />
+                    )}
+                    {item.type === 'select' && (
+                      <Select
+                        options={item.options?.map(opt => ({ value: opt, label: opt })) || []}
+                        placeholder="Select..."
+                      />
+                    )}
+                    {item.type === 'color' && (
+                      <input type="color" className="w-full h-10 rounded-lg border border-gray-300 cursor-pointer" />
+                    )}
+                    {item.type === 'boolean' && (
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input type="checkbox" className="sr-only peer" />
+                        <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
+                      </label>
+                    )}
+                    {item.type === 'number' && (
+                      <Input type="number" className="w-32" />
+                    )}
+                    {item.type === 'danger' && (
+                      <Button variant="danger" className="w-full">Delete Organization</Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
