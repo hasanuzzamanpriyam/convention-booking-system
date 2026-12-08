@@ -3,6 +3,8 @@ export type Shift = 'DAY' | 'NIGHT';
 export type BookingStatus = 'CONFIRMED' | 'HOLD' | 'CANCELLED';
 export type PaymentMethod = 'CASH' | 'BKASH' | 'BANK';
 export type ExpenseCategory = 'CATERING' | 'DECOR' | 'STAFF' | 'UTILITY' | 'OTHER';
+export type AdjustmentType = 'EXTRA_CHARGE' | 'DISCOUNT_ADJ' | 'REFUND' | 'FORFEITURE' | 'RESCHEDULE_FEE';
+export type AuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'STATUS_CHANGE' | 'PAYMENT' | 'RESCHEDULE' | 'CANCEL';
 
 export interface SubscriptionPlan {
   id: string;
@@ -40,6 +42,9 @@ export interface User {
 export interface Hall {
   id: string;
   organizationId: string;
+  parentHallId?: string | null;
+  parentHall?: { id: string; name: string } | null;
+  childHalls?: Array<{ id: string; name: string }>;
   name: string;
   capacity: number;
   basePrice: number;
@@ -79,6 +84,17 @@ export interface EventExpense {
   expenseDate: string;
 }
 
+export interface BookingAdjustment {
+  id: string;
+  organizationId: string;
+  bookingId: string;
+  type: AdjustmentType;
+  amount: number;
+  note?: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
 export interface Booking {
   id: string;
   organizationId: string;
@@ -102,12 +118,19 @@ export interface Booking {
   dueAmount: number;
   totalExpenses?: number;
   netProfit?: number;
+  refundedAmount?: number;
+  forfeitedAmount?: number;
+  refundableBalance?: number;
   status: BookingStatus;
+  rescheduledFromId?: string | null;
+  cancellationReason?: string | null;
+  holdExpiresAt?: string | null;
   notes?: string | null;
   hall?: Hall;
   eventPackage?: EventPackage | null;
   payments?: Payment[];
   expenses?: EventExpense[];
+  adjustments?: BookingAdjustment[];
   organization?: Organization;
   createdAt?: string;
 }
@@ -129,8 +152,45 @@ export interface HallAvailabilityItem {
   nightAvailable: boolean;
   dayStatus: 'AVAILABLE' | 'CONFIRMED' | 'HOLD';
   nightStatus: 'AVAILABLE' | 'CONFIRMED' | 'HOLD';
+  dayConflictReason?: string | null;
+  nightConflictReason?: string | null;
   dayBooking: Booking | null;
   nightBooking: Booking | null;
+}
+
+export interface AuditLog {
+  id: string;
+  organizationId: string;
+  userId?: string | null;
+  action: AuditAction;
+  entityType: string;
+  entityId: string;
+  beforeJson?: unknown;
+  afterJson?: unknown;
+  createdAt: string;
+  organization?: { id: string; name: string };
+}
+
+export interface CashHandover {
+  id: string;
+  organizationId: string;
+  handedOverBy: string;
+  receivedBy: string;
+  handoverDate: string;
+  cashAmount: number;
+  digitalAmount: number;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface CashHandoverSummary {
+  todayCashCollected: number;
+  todayDigitalCollected: number;
+  totalCashCollected: number;
+  totalDigitalCollected: number;
+  totalHandedOverCash: number;
+  unhandedCashBalance: number;
+  handovers: CashHandover[];
 }
 
 export interface AvailabilityCheckResponse {

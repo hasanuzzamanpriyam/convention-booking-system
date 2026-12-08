@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   X,
   Phone,
@@ -15,10 +15,20 @@ import {
   PlusCircle,
   Receipt,
   Trash2,
+  CalendarClock,
+  SlidersHorizontal,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '@services/api';
-import { Booking, BookingStatus, ExpenseCategory, PaymentMethod } from '@types';
+import {
+  AdjustmentType,
+  Booking,
+  BookingStatus,
+  ExpenseCategory,
+  Hall,
+  PaymentMethod,
+  Shift,
+} from '@types';
 import { useAuth } from '@hooks/useAuth';
 import { useLanguage } from '@contexts/LanguageContext';
 import { InvoicePrint } from './InvoicePrint';
@@ -39,8 +49,21 @@ export function BookingDetailsDrawer({
   const { t } = useLanguage();
   const queryClient = useQueryClient();
 
-  const [activeTab, setActiveTab] = useState<'payments' | 'expenses'>('payments');
+  const [activeTab, setActiveTab] = useState<'payments' | 'expenses' | 'adjustments'>('payments');
   const [showPrintModal, setShowPrintModal] = useState(false);
+
+  // Reschedule & Cancel modal states
+  const [showRescheduleModal, setShowRescheduleModal] = useState(false);
+  const [rescheduleDate, setRescheduleDate] = useState('');
+  const [rescheduleShift, setRescheduleShift] = useState<Shift>('DAY');
+  const [rescheduleHallId, setRescheduleHallId] = useState('');
+  const [rescheduleFee, setRescheduleFee] = useState('0');
+  const [rescheduleNote, setRescheduleNote] = useState('');
+
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancellationReason, setCancellationReason] = useState('');
+  const [forfeitedAmount, setForfeitedAmount] = useState('0');
+  const [refundAmount, setRefundAmount] = useState('0');
 
   // Payment form state
   const [amount, setAmount] = useState('');
@@ -52,12 +75,24 @@ export function BookingDetailsDrawer({
   const [expenseAmount, setExpenseAmount] = useState('');
   const [expenseNote, setExpenseNote] = useState('');
 
+  // Adjustment form state
+  const [adjType, setAdjType] = useState<AdjustmentType>('EXTRA_CHARGE');
+  const [adjAmount, setAdjAmount] = useState('');
+  const [adjNote, setAdjNote] = useState('');
+
+  const { data: halls = [] } = useQuery({
+    queryKey: ['halls'],
+    queryFn: () => api.get<Hall[]>('/halls'),
+    enabled: showRescheduleModal,
+  });
+
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['calendarBookings'] });
     queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
     queryClient.invalidateQueries({ queryKey: ['availability'] });
     queryClient.invalidateQueries({ queryKey: ['bookings'] });
     queryClient.invalidateQueries({ queryKey: ['eventPnLReport'] });
+    queryClient.invalidateQueries({ queryKey: ['auditLogs'] });
   };
 
   const statusMutation = useMutation({
@@ -130,6 +165,74 @@ export function BookingDetailsDrawer({
     onError: (err: any) => toast.error(err?.message || 'Failed to delete expense'),
   });
 
+  const rescheduleMutation = useMutation({
+    mutationFn: (payload: {
+      id: string;
+      eventDate: string;
+      shift: Shift;
+      hallId?: string;
+      rescheduleFee: number;
+      note?: string;
+    }) =>
+      api.post<Booking>(`/bookings/${payload.id}/reschedule`, {
+        eventDate: payload.eventDate,
+        shift: payload.shift,
+        hallId: payload.hallId || undefined,
+        rescheduleFee: payload.rescheduleFee,
+        note: payload.note || undefined,
+      }),
+    onSuccess: (updated) => {
+      toast.success('Booking rescheduled successfully!');
+      setShowRescheduleModal(false);
+      onBookingUpdated(updated);
+      invalidateAll();
+    },
+    onError: (err: any) => toast.error(err?.message || 'Failed to reschedule booking'),
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: (payload: {
+      id: string;
+      cancellationReason: string;
+      forfeitedAmount: number;
+      refundAmount: number;
+    }) =>
+      api.post<Booking>(`/bookings/${payload.id}/cancel`, {
+        cancellationReason: payload.cancellationReason,
+        forfeitedAmount: payload.forfeitedAmount,
+        refundAmount: payload.refundAmount,
+      }),
+    onSuccess: (updated) => {
+      toast.success('Booking cancelled with settlement recorded');
+      setShowCancelModal(false);
+      onBookingUpdated(updated);
+      invalidateAll();
+    },
+    onError: (err: any) => toast.error(err?.message || 'Failed to cancel booking'),
+  });
+
+  const adjustmentMutation = useMutation({
+    mutationFn: (payload: {
+      id: string;
+      type: AdjustmentType;
+      amount: number;
+      note?: string;
+    }) =>
+      api.post<Booking>(`/bookings/${payload.id}/adjustments`, {
+        type: payload.type,
+        amount: payload.amount,
+        note: payload.note || undefined,
+      }),
+    onSuccess: (updated) => {
+      toast.success('Adjustment recorded');
+      setAdjAmount('');
+      setAdjNote('');
+      onBookingUpdated(updated);
+      invalidateAll();
+    },
+    onError: (err: any) => toast.error(err?.message || 'Failed to record adjustment'),
+  });
+
   if (!booking) return null;
 
   const totalAmount = Number(booking.totalAmount || 0);
@@ -139,6 +242,18 @@ export function BookingDetailsDrawer({
   const dueAmount = Math.max(0, netAmount - paidAmount);
   const totalExpenses = (booking.expenses || []).reduce((sum, e) => sum + Number(e.amount || 0), 0);
   const netProfit = netAmount - totalExpenses;
+
+  const adjustments = booking.adjustments || [];
+  const refundedAmount = adjustments
+    .filter((a) => a.type === 'REFUND')
+    .reduce((sum, a) => sum + Number(a.amount || 0), 0);
+  const forfeitedAmountTotal = adjustments
+    .filter((a) => a.type === 'FORFEITURE')
+    .reduce((sum, a) => sum + Number(a.amount || 0), 0);
+  const refundableBalance =
+    booking.status === 'CANCELLED'
+      ? Math.max(0, paidAmount - forfeitedAmountTotal - refundedAmount)
+      : 0;
 
   const eventDateFormatted = new Date(booking.eventDate).toLocaleDateString('en-GB', {
     day: '2-digit',
@@ -153,6 +268,22 @@ export function BookingDetailsDrawer({
       : booking.status === 'HOLD'
       ? 'bg-amber-100 text-amber-800 border-amber-200'
       : 'bg-slate-100 text-slate-700 border-slate-200';
+
+  const openReschedule = () => {
+    setRescheduleDate(String(booking.eventDate).slice(0, 10));
+    setRescheduleShift(booking.shift);
+    setRescheduleHallId(booking.hallId);
+    setRescheduleFee('0');
+    setRescheduleNote('');
+    setShowRescheduleModal(true);
+  };
+
+  const openCancelModal = () => {
+    setCancellationReason('');
+    setForfeitedAmount('0');
+    setRefundAmount(String(paidAmount));
+    setShowCancelModal(true);
+  };
 
   const handleAddPayment = (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,6 +312,21 @@ export function BookingDetailsDrawer({
       category: expenseCategory,
       amount: numericAmount,
       note: expenseNote,
+    });
+  };
+
+  const handleAddAdjustment = (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericAmount = Number(adjAmount);
+    if (!numericAmount || numericAmount <= 0) {
+      toast.error('Please enter a valid adjustment amount');
+      return;
+    }
+    adjustmentMutation.mutate({
+      id: booking.id,
+      type: adjType,
+      amount: numericAmount,
+      note: adjNote,
     });
   };
 
@@ -237,6 +383,11 @@ export function BookingDetailsDrawer({
                   Package: {booking.eventPackage.name} (৳{booking.pricePerPlate}/plate)
                 </p>
               )}
+              {booking.cancellationReason && (
+                <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2.5 py-1 rounded">
+                  Cancelled: {booking.cancellationReason}
+                </p>
+              )}
             </div>
 
             {/* Customer Details */}
@@ -261,18 +412,30 @@ export function BookingDetailsDrawer({
 
             {/* Financial Summary */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   {t('paymentBreakdown')}
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowPrintModal(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#122B4C] hover:bg-[#0d2038] text-white text-xs font-semibold transition"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  {t('printReceipt')}
-                </button>
+                <div className="flex items-center gap-2">
+                  {booking.status !== 'CANCELLED' && (
+                    <button
+                      type="button"
+                      onClick={openReschedule}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[#122B4C] text-xs font-semibold transition"
+                    >
+                      <CalendarClock className="w-3.5 h-3.5 text-[#009D85]" />
+                      Reschedule
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowPrintModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#122B4C] hover:bg-[#0d2038] text-white text-xs font-semibold transition"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    {t('printReceipt')}
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -284,10 +447,19 @@ export function BookingDetailsDrawer({
                   <p className="text-[11px] text-emerald-700">{t('paidAmount')}</p>
                   <p className="text-sm font-bold text-emerald-800">৳{paidAmount.toLocaleString()}</p>
                 </div>
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200">
-                  <p className="text-[11px] text-red-700">{t('dueAmount')}</p>
-                  <p className="text-sm font-bold text-red-800">৳{dueAmount.toLocaleString()}</p>
-                </div>
+                {booking.status === 'CANCELLED' ? (
+                  <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
+                    <p className="text-[11px] text-amber-800">Refundable Bal.</p>
+                    <p className="text-sm font-bold text-amber-900">
+                      ৳{refundableBalance.toLocaleString()}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-lg bg-red-50 border border-red-200">
+                    <p className="text-[11px] text-red-700">{t('dueAmount')}</p>
+                    <p className="text-sm font-bold text-red-800">৳{dueAmount.toLocaleString()}</p>
+                  </div>
+                )}
                 <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
                   <p className="text-[11px] text-amber-800">Net Profit</p>
                   <p className={`text-sm font-bold ${netProfit >= 0 ? 'text-[#009D85]' : 'text-red-700'}`}>
@@ -297,12 +469,12 @@ export function BookingDetailsDrawer({
               </div>
             </div>
 
-            {/* Tabs: Payments vs Expenses */}
+            {/* Tabs: Payments | Expenses | Adjustments */}
             <div className="flex border-b border-slate-200">
               <button
                 type="button"
                 onClick={() => setActiveTab('payments')}
-                className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider border-b-2 transition ${
+                className={`flex-1 py-2 text-[11px] font-bold uppercase tracking-wider border-b-2 transition ${
                   activeTab === 'payments'
                     ? 'border-[#009D85] text-[#009D85]'
                     : 'border-transparent text-slate-500 hover:text-slate-700'
@@ -313,17 +485,28 @@ export function BookingDetailsDrawer({
               <button
                 type="button"
                 onClick={() => setActiveTab('expenses')}
-                className={`flex-1 py-2 text-xs font-bold uppercase tracking-wider border-b-2 transition ${
+                className={`flex-1 py-2 text-[11px] font-bold uppercase tracking-wider border-b-2 transition ${
                   activeTab === 'expenses'
                     ? 'border-[#009D85] text-[#009D85]'
                     : 'border-transparent text-slate-500 hover:text-slate-700'
                 }`}
               >
-                Expenses & P&L ({booking.expenses?.length || 0})
+                Expenses ({booking.expenses?.length || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('adjustments')}
+                className={`flex-1 py-2 text-[11px] font-bold uppercase tracking-wider border-b-2 transition ${
+                  activeTab === 'adjustments'
+                    ? 'border-[#009D85] text-[#009D85]'
+                    : 'border-transparent text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Adjustments ({adjustments.length})
               </button>
             </div>
 
-            {activeTab === 'payments' ? (
+            {activeTab === 'payments' && (
               <div className="space-y-4">
                 {booking.status !== 'CANCELLED' && dueAmount > 0 && (
                   <form
@@ -396,7 +579,9 @@ export function BookingDetailsDrawer({
                   <p className="text-sm text-slate-500 italic">{t('noPayments')}</p>
                 )}
               </div>
-            ) : (
+            )}
+
+            {activeTab === 'expenses' && (
               <div className="space-y-4">
                 <form
                   onSubmit={handleAddExpense}
@@ -485,6 +670,79 @@ export function BookingDetailsDrawer({
                 )}
               </div>
             )}
+
+            {activeTab === 'adjustments' && (
+              <div className="space-y-4">
+                <form
+                  onSubmit={handleAddAdjustment}
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3"
+                >
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#122B4C] flex items-center gap-1.5">
+                    <SlidersHorizontal className="w-4 h-4 text-[#009D85]" />
+                    Post-Event Settlement / Extra Charge
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select
+                      value={adjType}
+                      onChange={(e) => setAdjType(e.target.value as AdjustmentType)}
+                      className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                    >
+                      <option value="EXTRA_CHARGE">EXTRA_CHARGE (+Total)</option>
+                      <option value="DISCOUNT_ADJ">DISCOUNT_ADJ (+Discount)</option>
+                      <option value="REFUND">REFUND</option>
+                      <option value="FORFEITURE">FORFEITURE</option>
+                      <option value="RESCHEDULE_FEE">RESCHEDULE_FEE (+Total)</option>
+                    </select>
+                    <input
+                      type="number"
+                      min={1}
+                      required
+                      value={adjAmount}
+                      onChange={(e) => setAdjAmount(e.target.value)}
+                      placeholder="Amount (৳)"
+                      className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                    />
+                    <input
+                      type="text"
+                      value={adjNote}
+                      onChange={(e) => setAdjNote(e.target.value)}
+                      placeholder="Note (e.g. 20 extra plates)"
+                      className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={adjustmentMutation.isPending}
+                    className="w-full py-2 px-4 rounded-lg bg-[#009D85] hover:bg-[#00826e] text-white text-sm font-semibold transition"
+                  >
+                    {adjustmentMutation.isPending ? 'Applying...' : 'Apply Adjustment'}
+                  </button>
+                </form>
+
+                {adjustments.length > 0 ? (
+                  <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+                    {adjustments.map((adj) => (
+                      <div key={adj.id} className="p-3 bg-white flex items-center justify-between text-sm">
+                        <div>
+                          <p className="font-semibold text-[#122B4C]">
+                            ৳{Number(adj.amount).toLocaleString()}{' '}
+                            <span className="ml-1.5 px-2 py-0.5 text-[10px] rounded bg-indigo-100 text-indigo-800 font-bold">
+                              {adj.type}
+                            </span>
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {new Date(adj.createdAt).toLocaleDateString('en-GB')} • By: {adj.createdBy}
+                            {adj.note ? ` • ${adj.note}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-500 italic">No adjustments recorded yet.</p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Footer Status Actions */}
@@ -509,12 +767,11 @@ export function BookingDetailsDrawer({
                 {booking.status !== 'CANCELLED' && (
                   <button
                     type="button"
-                    disabled={statusMutation.isPending}
-                    onClick={() => statusMutation.mutate({ id: booking.id, status: 'CANCELLED' })}
+                    onClick={openCancelModal}
                     className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-4 rounded-lg border border-red-300 bg-red-50 hover:bg-red-100 text-red-700 text-sm font-semibold transition"
                   >
                     <XCircle className="w-4 h-4" />
-                    {t('cancelBooking')}
+                    Cancel & Refund
                   </button>
                 )}
               </>
@@ -522,6 +779,197 @@ export function BookingDetailsDrawer({
           </div>
         </div>
       </div>
+
+      {/* Reschedule Modal */}
+      {showRescheduleModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-[#122B4C] text-white">
+              <h3 className="font-bold">Reschedule Booking</h3>
+              <button onClick={() => setShowRescheduleModal(false)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                rescheduleMutation.mutate({
+                  id: booking.id,
+                  eventDate: rescheduleDate,
+                  shift: rescheduleShift,
+                  hallId: rescheduleHallId,
+                  rescheduleFee: Number(rescheduleFee) || 0,
+                  note: rescheduleNote,
+                });
+              }}
+              className="p-6 space-y-4"
+            >
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Hall</label>
+                <select
+                  value={rescheduleHallId}
+                  onChange={(e) => setRescheduleHallId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                >
+                  {halls.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">New Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={rescheduleDate}
+                    onChange={(e) => setRescheduleDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">New Shift *</label>
+                  <select
+                    value={rescheduleShift}
+                    onChange={(e) => setRescheduleShift(e.target.value as Shift)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  >
+                    <option value="DAY">Day Shift</option>
+                    <option value="NIGHT">Night Shift</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Reschedule Fee (৳)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={rescheduleFee}
+                  onChange={(e) => setRescheduleFee(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Note</label>
+                <input
+                  type="text"
+                  value={rescheduleNote}
+                  onChange={(e) => setRescheduleNote(e.target.value)}
+                  placeholder="Reason for rescheduling..."
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRescheduleModal(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={rescheduleMutation.isPending}
+                  className="px-4 py-2 rounded-lg bg-[#009D85] text-white text-sm font-semibold"
+                >
+                  {rescheduleMutation.isPending ? 'Rescheduling...' : 'Confirm Reschedule'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Cancel & Refund Modal */}
+      {showCancelModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 bg-red-700 text-white">
+              <h3 className="font-bold">Cancel Booking & Settlement</h3>
+              <button onClick={() => setShowCancelModal(false)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                cancelMutation.mutate({
+                  id: booking.id,
+                  cancellationReason,
+                  forfeitedAmount: Number(forfeitedAmount) || 0,
+                  refundAmount: Number(refundAmount) || 0,
+                });
+              }}
+              className="p-6 space-y-4"
+            >
+              <p className="text-xs text-slate-600">
+                Total Paid so far: <span className="font-bold text-[#122B4C]">৳{paidAmount.toLocaleString()}</span>
+              </p>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Cancellation Reason *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={cancellationReason}
+                  onChange={(e) => setCancellationReason(e.target.value)}
+                  placeholder="e.g., Customer postponed event"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Forfeited Amount (৳)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={paidAmount}
+                    value={forfeitedAmount}
+                    onChange={(e) => setForfeitedAmount(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Refund Amount (৳)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={paidAmount}
+                    value={refundAmount}
+                    onChange={(e) => setRefundAmount(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCancelModal(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={cancelMutation.isPending}
+                  className="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-semibold"
+                >
+                  {cancelMutation.isPending ? 'Cancelling...' : 'Confirm Cancellation'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showPrintModal && (
         <InvoicePrint

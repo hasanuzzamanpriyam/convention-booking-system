@@ -2,6 +2,7 @@ import { createApp } from './app';
 import { config, validateConfig } from '@config/index';
 import { connectDatabase, disconnectDatabase } from '@config/database';
 import { createSocketServer } from '@services/socketService';
+import { expireStaleHolds } from '@services/holdExpiry.service';
 import { createServer } from 'http';
 
 async function startServer(): Promise<void> {
@@ -18,8 +19,15 @@ async function startServer(): Promise<void> {
     console.log(`📊 Environment: ${config.nodeEnv}`);
   });
 
+  // Run hold auto-expiry on startup and every 5 minutes
+  expireStaleHolds().catch((err) => console.error('[HoldExpiry Error]', err));
+  const holdExpiryInterval = setInterval(() => {
+    expireStaleHolds().catch((err) => console.error('[HoldExpiry Error]', err));
+  }, 5 * 60 * 1000);
+
   const shutdown = async (signal: string): Promise<void> => {
     console.log(`${signal} received, shutting down gracefully...`);
+    clearInterval(holdExpiryInterval);
     httpServer.close(async () => {
       await disconnectDatabase();
       process.exit(0);

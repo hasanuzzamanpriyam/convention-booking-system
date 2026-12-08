@@ -24,6 +24,9 @@ async function main() {
   console.log('Seeding Convention Center Booking database...');
 
   // Clean existing demo data in order
+  await prisma.auditLog.deleteMany();
+  await prisma.cashHandover.deleteMany();
+  await prisma.bookingAdjustment.deleteMany();
   await prisma.eventExpense.deleteMany();
   await prisma.payment.deleteMany();
   await prisma.booking.deleteMany();
@@ -105,10 +108,21 @@ async function main() {
     },
   });
 
-  // 3. Create 2 Halls
+  // 3. Create Combined Parent Hall & 2 Partition Halls
+  const combinedFloor = await prisma.hall.create({
+    data: {
+      organizationId: org.id,
+      name: 'Grand Banquet Floor (Combined)',
+      capacity: 1200,
+      basePrice: 185000,
+      description: 'Full floor combining Hall A and Hall B for mega weddings and conventions.',
+    },
+  });
+
   const grandHall = await prisma.hall.create({
     data: {
       organizationId: org.id,
+      parentHallId: combinedFloor.id,
       name: 'Grand Ballroom (Hall A)',
       capacity: 800,
       basePrice: 120000,
@@ -119,6 +133,7 @@ async function main() {
   const emeraldHall = await prisma.hall.create({
     data: {
       organizationId: org.id,
+      parentHallId: combinedFloor.id,
       name: 'Emerald Banquet (Hall B)',
       capacity: 400,
       basePrice: 75000,

@@ -13,6 +13,8 @@ import PublicVenuesPage from '@pages/PublicVenuesPage';
 import PublicVenueDetailPage from '@pages/PublicVenueDetailPage';
 import SuperAdminPage from '@pages/SuperAdminPage';
 import OwnerSettingsPage from '@pages/OwnerSettingsPage';
+import CashHandoverPage from '@pages/CashHandoverPage';
+import AuditLogsPage from '@pages/AuditLogsPage';
 
 function ProtectedRoute({
   children,
@@ -124,10 +126,26 @@ export default function App() {
           }
         />
         <Route
+          path="/cash-handover"
+          element={
+            <ProtectedRoute allowedRoles={['OWNER', 'MANAGER']}>
+              <CashHandoverPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/reports"
           element={
             <ProtectedRoute allowedRoles={['OWNER']}>
               <ReportsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/audit-logs"
+          element={
+            <ProtectedRoute allowedRoles={['OWNER', 'SUPER_ADMIN']}>
+              <AuditLogsPage />
             </ProtectedRoute>
           }
         />

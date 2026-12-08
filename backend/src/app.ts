@@ -14,6 +14,8 @@ import { userRouter } from '@routes/userRoutes';
 import { organizationRouter } from '@routes/organizationRoutes';
 import { packageRouter } from '@routes/packageRoutes';
 import { reportRouter } from '@routes/reportRoutes';
+import { auditRouter } from '@routes/auditRoutes';
+import { cashHandoverRouter } from '@routes/cashHandoverRoutes';
 
 export function createApp(): express.Application {
   const app = express();
@@ -41,6 +43,8 @@ export function createApp(): express.Application {
   app.use('/api/packages', authMiddleware, packageRouter);
   app.use('/api/bookings', authMiddleware, bookingRouter);
   app.use('/api/reports', authMiddleware, reportRouter);
+  app.use('/api/audit-logs', authMiddleware, auditRouter);
+  app.use('/api/cash-handovers', authMiddleware, cashHandoverRouter);
 
   app.use(errorHandler);
 

@@ -1,10 +1,13 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { BookingStatus, Shift, SubscriptionStatus } from '@prisma/client';
+import { AuditAction, BookingStatus, Shift, SubscriptionStatus } from '@prisma/client';
 import { prisma } from '@config/database';
 import { ApiError } from '@utils/apiError';
 import { success } from '@utils/apiResponse';
 import { notificationService } from '@services/notification.service';
+import { findSlotConflict } from '@utils/hallConflicts';
+import { expireStaleHolds } from '@services/holdExpiry.service';
+import { logAudit } from '@services/audit.service';
 
 export const publicRouter = Router();
 
@@ -23,6 +26,7 @@ function buildSlotKey(hallId: string, eventDate: Date, shift: Shift): string {
 // GET /api/public/search-availability?date=YYYY-MM-DD&shift=DAY|NIGHT&city=&minCapacity=
 publicRouter.get('/search-availability', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    await expireStaleHolds();
     const dateStr = typeof req.query.date === 'string' ? req.query.date.trim() : '';
     if (!dateStr) {
       throw ApiError.badRequest('DATE_REQUIRED', 'Query parameter date (YYYY-MM-DD) is required');
@@ -53,10 +57,12 @@ publicRouter.get('/search-availability', async (req: Request, res: Response, nex
           where: minCapacity > 0 ? { capacity: { gte: minCapacity } } : undefined,
           select: {
             id: true,
+            parentHallId: true,
             name: true,
             capacity: true,
             basePrice: true,
             description: true,
+            childHalls: { select: { id: true } },
           },
           orderBy: { basePrice: 'asc' },
         },
@@ -77,18 +83,27 @@ publicRouter.get('/search-availability', async (req: Request, res: Response, nex
       select: {
         hallId: true,
         shift: true,
+        hall: { select: { name: true } },
       },
     });
 
-    const occupiedSet = new Set(bookingsOnDate.map((b) => `${b.hallId}_${b.shift}`));
+    const occupiedMap = new Map<string, string>();
+    for (const b of bookingsOnDate) {
+      occupiedMap.set(`${b.hallId}_${b.shift}`, b.hall.name);
+    }
 
     const results = filteredOrgs
       .filter((org) => org.halls.length > 0)
       .map((org) => ({
         ...org,
         halls: org.halls.map((h) => {
-          const dayAvailable = !occupiedSet.has(`${h.id}_DAY`);
-          const nightAvailable = !occupiedSet.has(`${h.id}_NIGHT`);
+          const relatedIds = [h.id, ...(h.parentHallId ? [h.parentHallId] : []), ...h.childHalls.map((c) => c.id)];
+
+          const dayConflictHall = relatedIds.map((id) => occupiedMap.get(`${id}_DAY`)).find(Boolean) || null;
+          const nightConflictHall = relatedIds.map((id) => occupiedMap.get(`${id}_NIGHT`)).find(Boolean) || null;
+
+          const dayAvailable = !dayConflictHall;
+          const nightAvailable = !nightConflictHall;
           const isAvailable =
             shiftParam === Shift.DAY
               ? dayAvailable
@@ -96,12 +111,23 @@ publicRouter.get('/search-availability', async (req: Request, res: Response, nex
               ? nightAvailable
               : dayAvailable || nightAvailable;
 
+          const conflictReason =
+            shiftParam === Shift.DAY && dayConflictHall
+              ? `Blocked because ${dayConflictHall} is booked`
+              : shiftParam === Shift.NIGHT && nightConflictHall
+              ? `Blocked because ${nightConflictHall} is booked`
+              : null;
+
           return {
-            ...h,
+            id: h.id,
+            name: h.name,
+            capacity: h.capacity,
             basePrice: Number(h.basePrice),
+            description: h.description,
             dayAvailable,
             nightAvailable,
             isAvailable,
+            conflictReason,
           };
         }),
       }));
@@ -335,21 +361,18 @@ publicRouter.post('/bookings', async (req: Request, res: Response, next: NextFun
         throw ApiError.notFound('HALL_NOT_FOUND', 'Selected hall is not available');
       }
 
-      const existingConflict = await tx.booking.findFirst({
-        where: {
-          hallId: hall.id,
-          eventDate,
-          shift: body.shift,
-          status: { in: [BookingStatus.CONFIRMED, BookingStatus.HOLD] },
-        },
+      const conflict = await findSlotConflict(tx, {
+        hallId: hall.id,
+        eventDate,
+        shift: body.shift,
       });
 
-      if (existingConflict) {
-        throw ApiError.conflict(
-          'SLOT_ALREADY_BOOKED',
-          `${hall.name} is already ${existingConflict.status} for ${body.eventDate} (${body.shift} shift)`
-        );
+      if (conflict) {
+        throw ApiError.conflict('SLOT_ALREADY_BOOKED', conflict.reason);
       }
+
+      const holdExpiresAt = new Date();
+      holdExpiresAt.setHours(holdExpiresAt.getHours() + 48);
 
       const booking = await tx.booking.create({
         data: {
@@ -366,8 +389,24 @@ publicRouter.post('/bookings', async (req: Request, res: Response, next: NextFun
           totalAmount: hall.basePrice,
           discount: 0,
           status: BookingStatus.HOLD,
+          holdExpiresAt,
           notes: body.notes?.trim() || null,
           activeSlotKey: buildSlotKey(hall.id, eventDate, body.shift),
+        },
+      });
+
+      await logAudit(tx, {
+        organizationId: hall.organizationId,
+        userId: null,
+        action: AuditAction.CREATE,
+        entityType: 'Booking',
+        entityId: booking.id,
+        afterJson: {
+          hallId: booking.hallId,
+          eventDate: booking.eventDate.toISOString().slice(0, 10),
+          shift: booking.shift,
+          status: booking.status,
+          source: 'PUBLIC_BOOKING',
         },
       });
 

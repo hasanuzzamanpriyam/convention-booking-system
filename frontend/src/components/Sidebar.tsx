@@ -10,6 +10,8 @@ import {
   Globe,
   Utensils,
   TrendingUp,
+  Banknote,
+  History,
 } from 'lucide-react';
 import { useAuth } from '@hooks/useAuth';
 import { useLanguage } from '@contexts/LanguageContext';
@@ -26,14 +28,19 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   const navigation =
     user?.role === 'SUPER_ADMIN'
-      ? [{ name: 'Super Admin & Billing', href: '/super-admin', icon: ShieldCheck }]
+      ? [
+          { name: 'Super Admin & Billing', href: '/super-admin', icon: ShieldCheck },
+          { name: 'Audit Logs', href: '/audit-logs', icon: History },
+        ]
       : user?.role === 'OWNER'
       ? [
           { name: t('dashboard'), href: '/', icon: LayoutDashboard },
           { name: t('halls'), href: '/halls', icon: Building2 },
           { name: 'Packages', href: '/packages', icon: Utensils },
           { name: t('bookings'), href: '/bookings', icon: CalendarCheck },
+          { name: 'Cash Handover', href: '/cash-handover', icon: Banknote },
           { name: 'Event P&L', href: '/reports', icon: TrendingUp },
+          { name: 'Audit Logs', href: '/audit-logs', icon: History },
           { name: 'Team & Settings', href: '/settings', icon: Settings },
         ]
       : [
@@ -41,6 +48,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
           { name: t('halls'), href: '/halls', icon: Building2 },
           { name: 'Packages', href: '/packages', icon: Utensils },
           { name: t('bookings'), href: '/bookings', icon: CalendarCheck },
+          { name: 'Cash Handover', href: '/cash-handover', icon: Banknote },
         ];
 
   return (

@@ -13,6 +13,7 @@ const hallSchema = z.object({
   capacity: z.coerce.number().int().min(1, 'Capacity must be at least 1'),
   basePrice: z.coerce.number().min(0, 'Base price must be non-negative'),
   description: z.string().optional().nullable(),
+  parentHallId: z.string().optional().nullable(),
 });
 
 // GET /api/halls
@@ -20,6 +21,10 @@ hallRouter.get('/', requireRole('OWNER', 'MANAGER'), async (req: Request, res: R
   try {
     const halls = await prisma.hall.findMany({
       where: { organizationId: req.user!.organizationId },
+      include: {
+        parentHall: { select: { id: true, name: true } },
+        childHalls: { select: { id: true, name: true } },
+      },
       orderBy: { createdAt: 'asc' },
     });
     res.json(success(halls));
@@ -36,6 +41,10 @@ hallRouter.get('/:id', requireRole('OWNER', 'MANAGER'), async (req: Request, res
         id: req.params.id,
         organizationId: req.user!.organizationId,
       },
+      include: {
+        parentHall: { select: { id: true, name: true } },
+        childHalls: { select: { id: true, name: true } },
+      },
     });
     if (!hall) {
       throw ApiError.notFound('HALL_NOT_FOUND', 'Hall not found');
@@ -46,12 +55,27 @@ hallRouter.get('/:id', requireRole('OWNER', 'MANAGER'), async (req: Request, res
   }
 });
 
+async function validateParentHall(orgId: string, parentHallId?: string | null, selfId?: string) {
+  if (!parentHallId) return null;
+  if (selfId && parentHallId === selfId) {
+    throw ApiError.badRequest('INVALID_PARENT_HALL', 'A hall cannot be its own parent');
+  }
+  const parent = await prisma.hall.findFirst({
+    where: { id: parentHallId, organizationId: orgId },
+  });
+  if (!parent) {
+    throw ApiError.notFound('PARENT_HALL_NOT_FOUND', 'Parent hall not found in your organization');
+  }
+  return parent.id;
+}
+
 // POST /api/halls
 hallRouter.post('/', requireRole('OWNER'), subscriptionGuard, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const body = hallSchema.parse(req.body);
+    const orgId = req.user!.organizationId;
     const org = await prisma.organization.findUnique({
-      where: { id: req.user!.organizationId },
+      where: { id: orgId },
       include: { plan: true, _count: { select: { halls: true } } },
     });
     if (org?.plan && org._count.halls >= org.plan.maxHalls) {
@@ -61,13 +85,21 @@ hallRouter.post('/', requireRole('OWNER'), subscriptionGuard, async (req: Reques
         `Your current plan (${org.plan.name}) allows up to ${org.plan.maxHalls} halls. Please upgrade your subscription.`
       );
     }
+
+    const parentId = await validateParentHall(orgId, body.parentHallId);
+
     const hall = await prisma.hall.create({
       data: {
-        organizationId: req.user!.organizationId,
+        organizationId: orgId,
+        parentHallId: parentId,
         name: body.name.trim(),
         capacity: body.capacity,
         basePrice: body.basePrice,
         description: body.description?.trim() || null,
+      },
+      include: {
+        parentHall: { select: { id: true, name: true } },
+        childHalls: { select: { id: true, name: true } },
       },
     });
     res.status(201).json(success(hall));
@@ -80,12 +112,19 @@ hallRouter.post('/', requireRole('OWNER'), subscriptionGuard, async (req: Reques
 hallRouter.put('/:id', requireRole('OWNER'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const body = hallSchema.partial().parse(req.body);
+    const orgId = req.user!.organizationId;
     const existing = await prisma.hall.findFirst({
-      where: { id: req.params.id, organizationId: req.user!.organizationId },
+      where: { id: req.params.id, organizationId: orgId },
     });
     if (!existing) {
       throw ApiError.notFound('HALL_NOT_FOUND', 'Hall not found');
     }
+
+    const parentId =
+      body.parentHallId !== undefined
+        ? await validateParentHall(orgId, body.parentHallId, existing.id)
+        : undefined;
+
     const updated = await prisma.hall.update({
       where: { id: existing.id },
       data: {
@@ -93,6 +132,11 @@ hallRouter.put('/:id', requireRole('OWNER'), async (req: Request, res: Response,
         ...(body.capacity !== undefined && { capacity: body.capacity }),
         ...(body.basePrice !== undefined && { basePrice: body.basePrice }),
         ...(body.description !== undefined && { description: body.description?.trim() || null }),
+        ...(parentId !== undefined && { parentHallId: parentId }),
+      },
+      include: {
+        parentHall: { select: { id: true, name: true } },
+        childHalls: { select: { id: true, name: true } },
       },
     });
     res.json(success(updated));
@@ -105,12 +149,19 @@ hallRouter.put('/:id', requireRole('OWNER'), async (req: Request, res: Response,
 hallRouter.patch('/:id', requireRole('OWNER'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const body = hallSchema.partial().parse(req.body);
+    const orgId = req.user!.organizationId;
     const existing = await prisma.hall.findFirst({
-      where: { id: req.params.id, organizationId: req.user!.organizationId },
+      where: { id: req.params.id, organizationId: orgId },
     });
     if (!existing) {
       throw ApiError.notFound('HALL_NOT_FOUND', 'Hall not found');
     }
+
+    const parentId =
+      body.parentHallId !== undefined
+        ? await validateParentHall(orgId, body.parentHallId, existing.id)
+        : undefined;
+
     const updated = await prisma.hall.update({
       where: { id: existing.id },
       data: {
@@ -118,6 +169,11 @@ hallRouter.patch('/:id', requireRole('OWNER'), async (req: Request, res: Respons
         ...(body.capacity !== undefined && { capacity: body.capacity }),
         ...(body.basePrice !== undefined && { basePrice: body.basePrice }),
         ...(body.description !== undefined && { description: body.description?.trim() || null }),
+        ...(parentId !== undefined && { parentHallId: parentId }),
+      },
+      include: {
+        parentHall: { select: { id: true, name: true } },
+        childHalls: { select: { id: true, name: true } },
       },
     });
     res.json(success(updated));

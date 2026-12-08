@@ -19,6 +19,7 @@ export default function HallsPage() {
   const [capacity, setCapacity] = useState(500);
   const [basePrice, setBasePrice] = useState(80000);
   const [description, setDescription] = useState('');
+  const [parentHallId, setParentHallId] = useState('');
 
   const { data: halls = [], isLoading } = useQuery({
     queryKey: ['halls'],
@@ -26,7 +27,13 @@ export default function HallsPage() {
   });
 
   const saveMutation = useMutation({
-    mutationFn: (payload: { name: string; capacity: number; basePrice: number; description?: string }) =>
+    mutationFn: (payload: {
+      name: string;
+      capacity: number;
+      basePrice: number;
+      description?: string;
+      parentHallId?: string | null;
+    }) =>
       editingHall ? api.put<Hall>(`/halls/${editingHall.id}`, payload) : api.post<Hall>('/halls', payload),
     onSuccess: () => {
       toast.success(editingHall ? 'Hall updated' : 'Hall created');
@@ -52,6 +59,7 @@ export default function HallsPage() {
     setCapacity(500);
     setBasePrice(80000);
     setDescription('');
+    setParentHallId('');
     setIsModalOpen(true);
   };
 
@@ -61,6 +69,7 @@ export default function HallsPage() {
     setCapacity(hall.capacity);
     setBasePrice(Number(hall.basePrice));
     setDescription(hall.description || '');
+    setParentHallId(hall.parentHallId || '');
     setIsModalOpen(true);
   };
 
@@ -76,6 +85,7 @@ export default function HallsPage() {
       capacity: Number(capacity),
       basePrice: Number(basePrice),
       description,
+      parentHallId: parentHallId || null,
     });
   };
 
@@ -128,6 +138,16 @@ export default function HallsPage() {
                     ৳{Number(hall.basePrice).toLocaleString()}
                   </span>
                 </div>
+                {hall.parentHall && (
+                  <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-1 rounded mt-2 inline-block">
+                    Partition of: {hall.parentHall.name}
+                  </p>
+                )}
+                {hall.childHalls && hall.childHalls.length > 0 && (
+                  <p className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-1 rounded mt-2 inline-block">
+                    Combined Floor ({hall.childHalls.length} partitions)
+                  </p>
+                )}
                 {hall.description && (
                   <p className="text-xs text-slate-600 mt-3 line-clamp-2">{hall.description}</p>
                 )}
@@ -206,6 +226,25 @@ export default function HallsPage() {
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Parent / Combined Hall (Optional)
+                </label>
+                <select
+                  value={parentHallId}
+                  onChange={(e) => setParentHallId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+                >
+                  <option value="">None (Standalone or Combined Floor)</option>
+                  {halls
+                    .filter((h) => h.id !== editingHall?.id && !h.parentHallId)
+                    .map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.name}
+                      </option>
+                    ))}
+                </select>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">{t('description')}</label>

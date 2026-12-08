@@ -152,6 +152,12 @@ export function QuickAvailabilityBar({
                 {renderSlotBadge(hall.dayStatus, 'DAY', hall.id, hall.dayBooking)}
                 {renderSlotBadge(hall.nightStatus, 'NIGHT', hall.id, hall.nightBooking)}
               </div>
+              {(hall.dayConflictReason || hall.nightConflictReason) && (
+                <div className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-md px-2.5 py-1 space-y-0.5">
+                  {hall.dayConflictReason && <p>Day: {hall.dayConflictReason}</p>}
+                  {hall.nightConflictReason && <p>Night: {hall.nightConflictReason}</p>}
+                </div>
+              )}
             </div>
           ))}
         </div>
