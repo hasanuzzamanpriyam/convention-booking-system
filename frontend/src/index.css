@@ -13,6 +13,21 @@
   }
 }
 
+/* Custom Scrollbar for Sidebar */
+.sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
 /* FullCalendar HallSync Theme Overrides */
 .fc-custom-wrapper .fc .fc-toolbar-title {
   font-size: 1.125rem;
@@ -60,4 +75,17 @@
 .fc-custom-wrapper .fc .fc-daygrid-day-number {
   width: 100%;
   padding: 0;
+}
+
+/* Focus visible styles for accessibility */
+*:focus-visible {
+  outline: 2px solid #009D85;
+  outline-offset: 2px;
+}
+
+/* Print styles */
+@media print {
+  .print\:hidden {
+    display: none !important;
+  }
 }

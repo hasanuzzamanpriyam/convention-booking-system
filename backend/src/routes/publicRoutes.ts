@@ -6,7 +6,6 @@ import { ApiError } from '@utils/apiError';
 import { success } from '@utils/apiResponse';
 import { notificationService } from '@services/notification.service';
 import { findSlotConflict } from '@utils/hallConflicts';
-import { expireStaleHolds } from '@services/holdExpiry.service';
 import { logAudit } from '@services/audit.service';
 
 export const publicRouter = Router();
@@ -26,7 +25,6 @@ function buildSlotKey(hallId: string, eventDate: Date, shift: Shift): string {
 // GET /api/public/search-availability?date=YYYY-MM-DD&shift=DAY|NIGHT&city=&minCapacity=
 publicRouter.get('/search-availability', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    await expireStaleHolds();
     const dateStr = typeof req.query.date === 'string' ? req.query.date.trim() : '';
     if (!dateStr) {
       throw ApiError.badRequest('DATE_REQUIRED', 'Query parameter date (YYYY-MM-DD) is required');
@@ -361,6 +359,7 @@ publicRouter.post('/bookings', async (req: Request, res: Response, next: NextFun
         throw ApiError.notFound('HALL_NOT_FOUND', 'Selected hall is not available');
       }
 
+      // Check for slot conflict within the same transaction to prevent race conditions
       const conflict = await findSlotConflict(tx, {
         hallId: hall.id,
         eventDate,
@@ -374,6 +373,9 @@ publicRouter.post('/bookings', async (req: Request, res: Response, next: NextFun
       const holdExpiresAt = new Date();
       holdExpiresAt.setHours(holdExpiresAt.getHours() + 48);
 
+      const slotKey = buildSlotKey(hall.id, eventDate, body.shift);
+
+      // Use activeSlotKey unique constraint to enforce slot uniqueness at DB level
       const booking = await tx.booking.create({
         data: {
           organizationId: hall.organizationId,
@@ -391,7 +393,7 @@ publicRouter.post('/bookings', async (req: Request, res: Response, next: NextFun
           status: BookingStatus.HOLD,
           holdExpiresAt,
           notes: body.notes?.trim() || null,
-          activeSlotKey: buildSlotKey(hall.id, eventDate, body.shift),
+          activeSlotKey: slotKey,
         },
       });
 
@@ -460,6 +462,13 @@ publicRouter.post('/bookings', async (req: Request, res: Response, next: NextFun
       })
     );
   } catch (err) {
+    // Handle Prisma unique constraint violation on activeSlotKey
+    if (err instanceof Error && 'code' in err && err.code === 'P2002' && 'meta' in err && err.meta && typeof err.meta === 'object' && 'target' in err.meta) {
+      const target = (err.meta as { target?: string[] }).target;
+      if (target?.includes('activeSlotKey')) {
+        return next(ApiError.conflict('SLOT_ALREADY_BOOKED', 'This slot was just booked by another customer. Please refresh and try another.'));
+      }
+    }
     next(err);
   }
 });

@@ -42,7 +42,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-slate-50">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="lg:pl-64">
+      <div className="lg:pl-64 min-h-screen flex flex-col">
         <Header onOpenSidebar={() => setSidebarOpen(true)} />
         {expiryBanner && (
           <div
@@ -56,7 +56,7 @@ export default function Layout() {
             <span>{expiryBanner.message}</span>
           </div>
         )}
-        <main className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
           <Outlet />
         </main>
       </div>

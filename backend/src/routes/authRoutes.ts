@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import rateLimit from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
@@ -24,6 +25,21 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+// Rate limiter for auth endpoints: 10 requests per 15 minutes
+const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many requests, please try again later',
+    },
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 function signToken(payload: JwtPayload): string {
   return jwt.sign(payload, config.jwtSecret, {
     expiresIn: config.jwtExpiresIn as jwt.SignOptions['expiresIn'],
@@ -41,7 +57,7 @@ function slugify(text: string): string {
 }
 
 // POST /api/auth/register -> creates Organization + OWNER User and returns JWT
-authRouter.post('/register', async (req: Request, res: Response, next: NextFunction) => {
+authRouter.post('/register', authRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const body = registerSchema.parse(req.body);
 
@@ -52,7 +68,8 @@ authRouter.post('/register', async (req: Request, res: Response, next: NextFunct
       throw ApiError.conflict('EMAIL_EXISTS', 'An account with this email already exists');
     }
 
-    const passwordHash = await bcrypt.hash(body.password, 10);
+    // Increased salt rounds from 10 to 12 for better security
+    const passwordHash = await bcrypt.hash(body.password, 12);
 
     const result = await prisma.$transaction(async (tx) => {
       const baseSlug = slugify(body.organizationName);
@@ -115,7 +132,7 @@ authRouter.post('/register', async (req: Request, res: Response, next: NextFunct
 });
 
 // POST /api/auth/login -> verifies credentials and returns JWT
-authRouter.post('/login', async (req: Request, res: Response, next: NextFunction) => {
+authRouter.post('/login', authRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const body = loginSchema.parse(req.body);
 
