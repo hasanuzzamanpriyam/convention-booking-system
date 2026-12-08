@@ -16,6 +16,7 @@
     "@fullcalendar/interaction": "^6.1.11",
     "@fullcalendar/react": "^6.1.11",
     "@fullcalendar/timegrid": "^6.1.11",
+    "@hookform/resolvers": "^3.3.4",
     "@tanstack/react-query": "^5.24.0",
     "axios": "^1.6.7",
     "date-fns": "^3.3.1",
@@ -25,9 +26,9 @@
     "react-hook-form": "^7.51.0",
     "react-hot-toast": "^2.4.1",
     "react-router-dom": "^6.22.3",
+    "react-to-print": "^3.3.0",
     "socket.io-client": "^4.7.5",
-    "zod": "^3.22.4",
-    "@hookform/resolvers": "^3.3.4"
+    "zod": "^3.22.4"
   },
   "devDependencies": {
     "@types/react": "^18.2.55",

@@ -1,86 +1,107 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { api } from '@services/api';
-import { User, Session } from '@types';
+import { createContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { api, TOKEN_STORAGE_KEY } from '@services/api';
+import { Organization, User } from '@types';
 
-interface AuthContextType {
+interface AuthResponse {
+  token: string;
+  user: User;
+  organization: Organization;
+}
+
+export interface RegisterInput {
+  organizationName: string;
+  organizationAddress?: string;
+  organizationPhone?: string;
+  name: string;
+  email: string;
+  password: string;
+}
+
+export interface AuthContextType {
   user: User | null;
-  session: Session | null;
+  organization: Organization | null;
+  token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (data: RegisterData) => Promise<void>;
-  logout: () => Promise<void>;
-  refreshSession: () => Promise<void>;
+  register: (data: RegisterInput) => Promise<void>;
+  logout: () => void;
 }
 
-interface RegisterData {
-  email: string;
-  password: string;
-  name: string;
-  tenantName: string;
-  tenantSlug: string;
-}
+export const AuthContext = createContext<AuthContextType | null>(null);
 
-const AuthContext = createContext<AuthContextType | null>(null);
-
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [organization, setOrganization] = useState<Organization | null>(null);
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_STORAGE_KEY));
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const refreshSession = useCallback(async () => {
-    try {
-      const data = await api.get<{ user: User; session: Session }>('/auth/me');
-      setUser(data.user);
-      setSession(data.session);
-    } catch {
+  const checkAuth = useCallback(async () => {
+    const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!storedToken) {
       setUser(null);
-      setSession(null);
+      setOrganization(null);
+      setToken(null);
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      const data = await api.get<{ user: User; organization: Organization }>('/auth/me');
+      setUser(data.user);
+      setOrganization(data.organization);
+      setToken(storedToken);
+    } catch {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      setUser(null);
+      setOrganization(null);
+      setToken(null);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    refreshSession();
-  }, [refreshSession]);
+    checkAuth();
+  }, [checkAuth]);
 
   const login = async (email: string, password: string) => {
-    const data = await api.post<{ user: User; session: Session }>('/auth/sign-in', { email, password });
+    const data = await api.post<AuthResponse>('/auth/login', { email, password });
+    localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+    setToken(data.token);
     setUser(data.user);
-    setSession(data.session);
-    localStorage.setItem('tenantId', data.user.tenantId);
+    setOrganization(data.organization);
   };
 
-  const register = async (data: RegisterData) => {
-    const result = await api.post<{ user: User; session: Session }>('/auth/sign-up', {
-      email: data.email,
-      password: data.password,
-      name: data.name,
-      tenantName: data.tenantName,
-      tenantSlug: data.tenantSlug,
-    });
-    setUser(result.user);
-    setSession(result.session);
-    localStorage.setItem('tenantId', result.user.tenantId);
+  const register = async (input: RegisterInput) => {
+    const data = await api.post<AuthResponse>('/auth/register', input);
+    localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+    setToken(data.token);
+    setUser(data.user);
+    setOrganization(data.organization);
   };
 
-  const logout = async () => {
-    await api.post('/auth/sign-out');
+  const logout = () => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setToken(null);
     setUser(null);
-    setSession(null);
-    localStorage.removeItem('tenantId');
+    setOrganization(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, isAuthenticated: !!user, isLoading, login, register, logout, refreshSession }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        organization,
+        token,
+        isAuthenticated: !!user && !!token,
+        isLoading,
+        login,
+        register,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used within AuthProvider');
-  return context;
 }

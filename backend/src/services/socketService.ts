@@ -1,6 +1,8 @@
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
-import { betterAuth } from '@config/auth';
+import jwt from 'jsonwebtoken';
+import { config } from '@config/index';
+import type { JwtPayload } from '@middleware/authMiddleware';
 import { SocketEvents, SocketEvent, BookingEventPayload, RoomAvailabilityPayload, NotificationPayload } from './socketEvents';
 
 interface AuthenticatedSocket extends Socket {
@@ -74,13 +76,18 @@ export function createSocketServer(httpServer: HttpServer): HttpServer {
 
   io.use(async (socket: AuthenticatedSocket, next) => {
     try {
-      const session = await betterAuth.api.getSession({ headers: socket.handshake.headers });
-      if (!session) {
+      const authToken =
+        (socket.handshake.auth?.token as string | undefined) ||
+        (socket.handshake.headers.authorization?.startsWith('Bearer ')
+          ? socket.handshake.headers.authorization.slice(7)
+          : undefined);
+      if (!authToken) {
         return next(new Error('Authentication required'));
       }
-      const userId = session.user.id;
-      const tenantId = session.user.tenantId;
-      const userRole = session.user.role;
+      const decoded = jwt.verify(authToken, config.jwtSecret) as JwtPayload;
+      const userId = decoded.userId;
+      const tenantId = decoded.organizationId;
+      const userRole = decoded.role;
       
       if (!userId || !tenantId) {
         return next(new Error('Invalid session'));

@@ -1,21 +1,178 @@
-import { Router } from 'express';
-import { betterAuth } from '@config/auth';
-import { authMiddleware } from '@middleware/authMiddleware';
+import { Router, Request, Response, NextFunction } from 'express';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { z } from 'zod';
+import { prisma } from '@config/database';
+import { config } from '@config/index';
+import { authMiddleware, JwtPayload } from '@middleware/authMiddleware';
+import { ApiError } from '@utils/apiError';
 import { success } from '@utils/apiResponse';
 
 export const authRouter = Router();
 
-authRouter.all('/{*path}', betterAuth.handler);
-
-authRouter.get('/me', authMiddleware, (req, res) => {
-  res.json(success({
-    user: req.user,
-    session: req.session,
-  }));
+const registerSchema = z.object({
+  organizationName: z.string().min(2, 'Organization name is required'),
+  organizationAddress: z.string().optional(),
+  organizationPhone: z.string().optional(),
+  name: z.string().min(2, 'Owner name is required'),
+  email: z.string().email('Valid email is required'),
+  password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
-authRouter.post('/switch-tenant', authMiddleware, async (req, res) => {
-  const { tenantId } = req.body;
-  // Implementation for tenant switching
-  res.json(success({ message: 'Tenant switched' }));
+const loginSchema = z.object({
+  email: z.string().email('Valid email is required'),
+  password: z.string().min(1, 'Password is required'),
+});
+
+function signToken(payload: JwtPayload): string {
+  return jwt.sign(payload, config.jwtSecret, {
+    expiresIn: config.jwtExpiresIn as jwt.SignOptions['expiresIn'],
+  });
+}
+
+// POST /api/auth/register -> creates Organization + OWNER User and returns JWT
+authRouter.post('/register', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const body = registerSchema.parse(req.body);
+
+    const existingUser = await prisma.user.findUnique({
+      where: { email: body.email.toLowerCase() },
+    });
+    if (existingUser) {
+      throw ApiError.conflict('EMAIL_EXISTS', 'An account with this email already exists');
+    }
+
+    const passwordHash = await bcrypt.hash(body.password, 10);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.create({
+        data: {
+          name: body.organizationName.trim(),
+          address: body.organizationAddress?.trim() || null,
+          phone: body.organizationPhone?.trim() || null,
+          subscriptionStatus: 'TRIAL',
+        },
+      });
+
+      const user = await tx.user.create({
+        data: {
+          organizationId: organization.id,
+          name: body.name.trim(),
+          email: body.email.toLowerCase().trim(),
+          passwordHash,
+          role: 'OWNER',
+        },
+      });
+
+      return { organization, user };
+    });
+
+    const token = signToken({
+      userId: result.user.id,
+      organizationId: result.organization.id,
+      role: result.user.role,
+      email: result.user.email,
+      name: result.user.name,
+    });
+
+    res.status(201).json(
+      success({
+        token,
+        user: {
+          id: result.user.id,
+          organizationId: result.user.organizationId,
+          name: result.user.name,
+          email: result.user.email,
+          role: result.user.role,
+        },
+        organization: result.organization,
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/auth/login -> verifies credentials and returns JWT
+authRouter.post('/login', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const body = loginSchema.parse(req.body);
+
+    const user = await prisma.user.findUnique({
+      where: { email: body.email.toLowerCase().trim() },
+      include: { organization: true },
+    });
+
+    if (!user) {
+      throw ApiError.unauthorized('INVALID_CREDENTIALS', 'Invalid email or password');
+    }
+
+    const isMatch = await bcrypt.compare(body.password, user.passwordHash);
+    if (!isMatch) {
+      throw ApiError.unauthorized('INVALID_CREDENTIALS', 'Invalid email or password');
+    }
+
+    const token = signToken({
+      userId: user.id,
+      organizationId: user.organizationId,
+      role: user.role,
+      email: user.email,
+      name: user.name,
+    });
+
+    res.json(
+      success({
+        token,
+        user: {
+          id: user.id,
+          organizationId: user.organizationId,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        },
+        organization: user.organization,
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/auth/me -> returns current authenticated user + organization
+authRouter.get('/me', authMiddleware, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const user = await prisma.user.findFirst({
+      where: {
+        id: req.user!.userId,
+        organizationId: req.user!.organizationId,
+      },
+      select: {
+        id: true,
+        organizationId: true,
+        name: true,
+        email: true,
+        role: true,
+        organization: true,
+      },
+    });
+
+    if (!user) {
+      throw ApiError.unauthorized('USER_NOT_FOUND', 'User not found');
+    }
+
+    res.json(
+      success({
+        user: {
+          id: user.id,
+          organizationId: user.organizationId,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        },
+        organization: user.organization,
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
 });

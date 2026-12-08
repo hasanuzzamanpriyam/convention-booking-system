@@ -1,194 +1,161 @@
 import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useAuth } from '@hooks/useAuth';
-import { useNavigate } from 'react-router-dom';
-import { Building2, Mail, Lock, User, Building, Eye, EyeOff } from 'lucide-react';
-import { Button } from '@components/ui/Button';
-import { Input } from '@components/ui/Input';
-import { Label } from '@components/ui/Label';
-import { Card } from '@components/ui/Card';
+import { Building2, User, Mail, Lock, Phone, MapPin, ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useAuth } from '@hooks/useAuth';
+import { HallSyncLogo } from '@components/HallSyncLogo';
 
 const registerSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
-  confirmPassword: z.string(),
-  tenantName: z.string().min(2, 'Organization name must be at least 2 characters'),
-  tenantSlug: z.string().min(2, 'Slug must be at least 2 characters').regex(/^[a-z0-9-]+$/, 'Slug can only contain lowercase letters, numbers, and hyphens'),
-}).refine(data => data.password === data.confirmPassword, {
-  message: 'Passwords do not match',
-  path: ['confirmPassword'],
+  organizationName: z.string().min(2, 'Convention center name is required'),
+  organizationPhone: z.string().optional(),
+  organizationAddress: z.string().optional(),
+  name: z.string().min(2, 'Owner name is required'),
+  email: z.string().email('Valid email is required'),
+  password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
-type RegisterFormData = z.infer<typeof registerSchema>;
+type RegisterFormValues = z.infer<typeof registerSchema>;
 
 export default function RegisterPage() {
-  const { register: registerUser } = useAuth();
+  const { register: registerOrg } = useAuth();
   const navigate = useNavigate();
-  const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { register, handleSubmit, watch, formState: { errors, isSubmitting } } = useForm<RegisterFormData>({
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
-    defaultValues: { tenantSlug: '' },
   });
 
-  const tenantSlug = watch('tenantSlug');
-
-  const onSubmit = async (data: RegisterFormData) => {
+  const onSubmit = async (values: RegisterFormValues) => {
+    setIsSubmitting(true);
     try {
-      await registerUser({
-        name: data.name,
-        email: data.email,
-        password: data.password,
-        tenantName: data.tenantName,
-        tenantSlug: data.tenantSlug.toLowerCase(),
-      });
-      toast.success('Account created successfully!');
+      await registerOrg(values);
+      toast.success('Organization registered successfully!');
       navigate('/');
-    } catch (error: any) {
-      toast.error(error?.message || 'Registration failed. Please try again.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Registration failed');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-12">
-      <div className="max-w-md w-full space-y-8">
-        <div className="text-center">
-          <div className="mx-auto h-12 w-12 bg-primary-600 rounded-xl flex items-center justify-center">
-            <Building2 className="w-7 h-7 text-white" aria-hidden="true" />
-          </div>
-          <h1 className="mt-6 text-3xl font-bold text-gray-900">Create your account</h1>
-          <p className="mt-2 text-gray-600">Set up your organization and start managing bookings</p>
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-teal-50/40 to-amber-50/30 flex items-center justify-center p-4">
+      <div className="w-full max-w-lg bg-white rounded-2xl shadow-xl border border-slate-200 p-8">
+        <div className="flex flex-col items-center text-center mb-6">
+          <HallSyncLogo showTagline size="md" />
+          <p className="text-sm text-slate-500 mt-2">Create your convention center & owner account</p>
         </div>
-        
-        <Card className="p-8">
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="name">Full Name</Label>
-                <div className="relative">
-                  <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true" />
-                  <Input
-                    {...register('name')}
-                    id="name"
-                    type="text"
-                    autoComplete="name"
-                    placeholder="John Doe"
-                    error={errors.name?.message}
-                    disabled={isSubmitting}
-                  />
-                </div>
-              </div>
 
-              <div>
-                <Label htmlFor="email">Email</Label>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true" />
-                  <Input
-                    {...register('email')}
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder="you@example.com"
-                    error={errors.email?.message}
-                    disabled={isSubmitting}
-                  />
-                </div>
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-[#122B4C] mb-1">Convention Center Name *</label>
+            <div className="relative">
+              <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <input
+                type="text"
+                {...register('organizationName')}
+                className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#009D85] text-sm"
+                placeholder="e.g., Royal Bengal Convention Center"
+              />
+            </div>
+            {errors.organizationName && (
+              <p className="text-xs text-red-600 mt-1">{errors.organizationName.message}</p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-[#122B4C] mb-1">Phone</label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <input
+                  type="text"
+                  {...register('organizationPhone')}
+                  className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#009D85] text-sm"
+                  placeholder="+880 17..."
+                />
               </div>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="password">Password</Label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true" />
-                  <Input
-                    {...register('password')}
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    placeholder="••••••••"
-                    error={errors.password?.message}
-                    disabled={isSubmitting}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <Label htmlFor="confirmPassword">Confirm Password</Label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true" />
-                  <Input
-                    {...register('confirmPassword')}
-                    id="confirmPassword"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    placeholder="••••••••"
-                    error={errors.confirmPassword?.message}
-                    disabled={isSubmitting}
-                  />
-                </div>
+            <div>
+              <label className="block text-sm font-medium text-[#122B4C] mb-1">Address</label>
+              <div className="relative">
+                <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <input
+                  type="text"
+                  {...register('organizationAddress')}
+                  className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#009D85] text-sm"
+                  placeholder="Dhaka, Bangladesh"
+                />
               </div>
             </div>
+          </div>
 
-            <div className="border-t border-gray-200 pt-6">
-              <h3 className="text-lg font-medium text-gray-900 mb-4">Organization Details</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="tenantName">Organization Name</Label>
-                  <div className="relative">
-                    <Building className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" aria-hidden="true" />
-                    <Input
-                      {...register('tenantName')}
-                      id="tenantName"
-                      type="text"
-                      placeholder="Acme Convention Center"
-                      error={errors.tenantName?.message}
-                      disabled={isSubmitting}
-                    />
-                  </div>
-                </div>
+          <hr className="border-slate-200 my-2" />
 
-                <div>
-                  <Label htmlFor="tenantSlug">URL Slug</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">https://</span>
-                    <Input
-                      {...register('tenantSlug')}
-                      id="tenantSlug"
-                      type="text"
-                      placeholder="acme-convention"
-                      error={errors.tenantSlug?.message}
-                      disabled={isSubmitting}
-                    />
-                  </div>
-                  <p className="mt-1 text-xs text-gray-500">Your subdomain: <span className="font-mono">{tenantSlug.toLowerCase()}.conventionbook.app</span></p>
-                </div>
-              </div>
+          <div>
+            <label className="block text-sm font-medium text-[#122B4C] mb-1">Owner Full Name *</label>
+            <div className="relative">
+              <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <input
+                type="text"
+                {...register('name')}
+                className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#009D85] text-sm"
+                placeholder="Your full name"
+              />
             </div>
+            {errors.name && <p className="text-xs text-red-600 mt-1">{errors.name.message}</p>}
+          </div>
 
-            <Button type="submit" className="w-full py-3" isLoading={isSubmitting}>
-              {isSubmitting ? 'Creating account...' : 'Create account'}
-            </Button>
-          </form>
-        </Card>
+          <div>
+            <label className="block text-sm font-medium text-[#122B4C] mb-1">Email Address *</label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <input
+                type="email"
+                {...register('email')}
+                className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#009D85] text-sm"
+                placeholder="owner@example.com"
+              />
+            </div>
+            {errors.email && <p className="text-xs text-red-600 mt-1">{errors.email.message}</p>}
+          </div>
 
-        <p className="text-center text-sm text-gray-600">
-          Already have an account?{' '}
-          <a href="/login" className="text-primary-600 hover:text-primary-500 font-medium">
-            Sign in
-          </a>
+          <div>
+            <label className="block text-sm font-medium text-[#122B4C] mb-1">Password *</label>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <input
+                type="password"
+                {...register('password')}
+                className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#009D85] text-sm"
+                placeholder="Minimum 6 characters"
+              />
+            </div>
+            {errors.password && <p className="text-xs text-red-600 mt-1">{errors.password.message}</p>}
+          </div>
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="w-full bg-[#122B4C] hover:bg-[#0d2038] disabled:opacity-60 text-white font-semibold py-2.5 px-4 rounded-lg flex items-center justify-center gap-2 transition shadow-sm"
+          >
+            {isSubmitting ? 'Creating Organization...' : 'Create Organization & Sign In'}
+            <ArrowRight className="w-4 h-4 text-[#F3A712]" />
+          </button>
+        </form>
+
+        <p className="mt-6 text-center text-sm text-slate-600">
+          Already registered?{' '}
+          <Link to="/login" className="text-[#009D85] hover:text-[#007d6a] font-semibold">
+            Sign In
+          </Link>
         </p>
       </div>
     </div>

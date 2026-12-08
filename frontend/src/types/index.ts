@@ -1,202 +1,111 @@
+export type Role = 'SUPER_ADMIN' | 'OWNER' | 'MANAGER';
+export type Shift = 'DAY' | 'NIGHT';
+export type BookingStatus = 'CONFIRMED' | 'HOLD' | 'CANCELLED';
+export type PaymentMethod = 'CASH' | 'BKASH' | 'BANK';
+
+export interface Organization {
+  id: string;
+  name: string;
+  address?: string | null;
+  phone?: string | null;
+  logo?: string | null;
+  subscriptionStatus: 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'CANCELLED';
+  createdAt: string;
+}
+
 export interface User {
   id: string;
-  tenantId: string;
+  organizationId: string;
+  name: string;
   email: string;
-  name: string | null;
-  role: 'ADMIN' | 'MANAGER' | 'STAFF' | 'VIEWER';
-  avatarUrl: string | null;
-  createdAt: string;
-  updatedAt: string;
+  role: Role;
 }
 
-export interface Session {
+export interface Hall {
   id: string;
-  userId: string;
-  expiresAt: string;
-}
-
-export interface Tenant {
-  id: string;
+  organizationId: string;
   name: string;
-  slug: string;
-  domain: string | null;
-  settings: Record<string, unknown>;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface Room {
-  id: string;
-  tenantId: string;
-  name: string;
-  description: string | null;
   capacity: number;
-  floor: number | null;
-  roomType: RoomType;
-  amenities: string[];
   basePrice: number;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
+  description?: string | null;
+  createdAt?: string;
 }
 
-export type RoomType = 'MEETING_ROOM' | 'BALLROOM' | 'CONFERENCE_HALL' | 'BREAKOUT_ROOM' | 'EXHIBITION_HALL' | 'OTHER';
+export interface Payment {
+  id: string;
+  bookingId: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  transactionId?: string | null;
+  paymentDate: string;
+  receivedBy: string;
+  createdAt?: string;
+}
 
 export interface Booking {
   id: string;
-  tenantId: string;
-  roomId: string;
-  userId: string;
-  title: string;
-  description: string | null;
-  startTime: string;
-  endTime: string;
-  status: BookingStatus;
+  organizationId: string;
+  hallId: string;
+  customerName: string;
+  customerPhone: string;
+  customerAddress?: string | null;
+  eventType: string;
+  eventDate: string;
+  shift: Shift;
+  guestCount: number;
   totalAmount: number;
-  createdAt: string;
-  updatedAt: string;
-  room?: Room;
-  user?: Pick<User, 'id' | 'name' | 'email' | 'avatarUrl'>;
-  resources?: BookingResource[];
-  event?: Event;
-  invoice?: Invoice;
+  discount: number;
+  netAmount: number;
+  paidAmount: number;
+  dueAmount: number;
+  status: BookingStatus;
+  notes?: string | null;
+  hall?: Hall;
+  payments?: Payment[];
+  organization?: Organization;
+  createdAt?: string;
 }
 
-export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED';
-
-export interface BookingResource {
-  id: string;
-  bookingId: string;
-  resourceId: string;
-  quantity: number;
-  unitPrice: number;
-  totalPrice: number;
-  resource?: Resource;
+export interface DashboardSummary {
+  totalBookingsThisMonth: number;
+  upcomingEventsNext7Days: number;
+  totalRevenue: number;
+  totalDueAmount: number;
 }
 
-export interface Event {
+export interface HallAvailabilityItem {
   id: string;
-  tenantId: string;
-  bookingId: string;
   name: string;
-  description: string | null;
-  startDate: string;
-  endDate: string;
-  timezone: string;
-  status: EventStatus;
-  settings: Record<string, unknown>;
-  createdAt: string;
-  updatedAt: string;
-  agenda?: EventAgenda[];
-  speakers?: Speaker[];
-  attendees?: Attendee[];
+  capacity: number;
+  basePrice: number;
+  description?: string | null;
+  dayAvailable: boolean;
+  nightAvailable: boolean;
+  dayStatus: 'AVAILABLE' | 'CONFIRMED' | 'HOLD';
+  nightStatus: 'AVAILABLE' | 'CONFIRMED' | 'HOLD';
+  dayBooking: Booking | null;
+  nightBooking: Booking | null;
 }
 
-export type EventStatus = 'DRAFT' | 'PUBLISHED' | 'ONGOING' | 'COMPLETED' | 'CANCELLED';
-
-export interface EventAgenda {
-  id: string;
-  eventId: string;
-  title: string;
-  description: string | null;
-  startTime: string;
-  endTime: string;
-  location: string | null;
-  speakerId: string | null;
-  track: string | null;
-  createdAt: string;
-  updatedAt: string;
-  speaker?: Speaker;
+export interface AvailabilityCheckResponse {
+  date: string;
+  shift: Shift | null;
+  halls: HallAvailabilityItem[];
+  freeHalls: HallAvailabilityItem[];
 }
 
-export interface Speaker {
-  id: string;
-  tenantId: string;
-  name: string;
-  email: string | null;
-  bio: string | null;
-  avatarUrl: string | null;
-  socialLinks: Record<string, string>;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface Attendee {
-  id: string;
-  eventId: string;
-  firstName: string;
-  lastName: string;
-  email: string;
-  company: string | null;
-  ticketType: string | null;
-  checkedIn: boolean;
-  checkedInAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface Resource {
-  id: string;
-  tenantId: string;
-  name: string;
-  description: string | null;
-  category: ResourceCategory;
-  quantity: number;
-  pricePerUnit: number;
-  isActive: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type ResourceCategory = 'AV' | 'CATERING' | 'FURNITURE' | 'DECOR' | 'OTHER';
-
-export interface Invoice {
-  id: string;
-  tenantId: string;
-  bookingId: string;
-  invoiceNumber: string;
-  status: InvoiceStatus;
-  items: InvoiceItem[];
-  subtotal: number;
-  tax: number;
-  total: number;
-  dueDate: string;
-  paidAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type InvoiceStatus = 'DRAFT' | 'SENT' | 'PAID' | 'OVERDUE' | 'CANCELLED';
-
-export interface InvoiceItem {
-  description: string;
-  quantity: number;
-  unitPrice: number;
-  totalPrice: number;
-}
-
-export interface PaginatedResponse<T> {
-  success: boolean;
-  data: T[];
-  meta: {
-    pagination: {
-      page: number;
-      limit: number;
-      total: number;
-      totalPages: number;
-    };
-  };
+export interface ApiErrorPayload {
+  code: string;
+  message: string;
+  details?: Record<string, unknown>;
 }
 
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;
-  error?: {
-    code: string;
-    message: string;
-    details?: Record<string, unknown>;
-  };
+  error?: ApiErrorPayload;
   meta?: {
+    timestamp?: string;
     pagination?: {
       page: number;
       limit: number;
@@ -204,47 +113,4 @@ export interface ApiResponse<T> {
       totalPages: number;
     };
   };
-}
-
-export interface CalendarEvent {
-  id: string;
-  title: string;
-  start: string;
-  end: string;
-  status: BookingStatus;
-  roomId: string;
-  roomName: string;
-  userId: string;
-  userName: string;
-  backgroundColor: string;
-  borderColor: string;
-  extendedProps: {
-    description: string | null;
-    userEmail: string;
-  };
-}
-
-export interface BookingEventPayload {
-  bookingId: string;
-  roomId: string;
-  startTime: string;
-  endTime: string;
-  status: string;
-  userId: string;
-}
-
-export interface RoomAvailabilityPayload {
-  roomId: string;
-  date: string;
-  availableSlots: Array<{ start: string; end: string }>;
-}
-
-export interface NotificationPayload {
-  id: string;
-  type: 'booking' | 'resource' | 'event' | 'system';
-  title: string;
-  message: string;
-  userId: string;
-  read: boolean;
-  createdAt: string;
 }

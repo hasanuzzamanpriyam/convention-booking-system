@@ -3,31 +3,32 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { config } from '@config/index';
 import { errorHandler } from '@middleware/errorHandler';
-import { tenantMiddleware } from '@middleware/tenantMiddleware';
-import { betterAuth } from '@config/auth';
+import { authMiddleware } from '@middleware/authMiddleware';
 import { authRouter } from '@routes/authRoutes';
 import { healthRouter } from '@routes/healthRoutes';
-import { roomRouter } from '@routes/roomRoutes';
+import { hallRouter } from '@routes/hallRoutes';
 import { bookingRouter } from '@routes/bookingRoutes';
 
 export function createApp(): express.Application {
   const app = express();
 
   app.use(helmet());
-  app.use(cors({
-    origin: config.corsOrigin,
-    credentials: true,
-  }));
+  app.use(
+    cors({
+      origin: config.corsOrigin,
+      credentials: true,
+    })
+  );
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
-  app.use(tenantMiddleware);
-
-  app.all('/api/auth/{*path}', betterAuth.handler);
+  // Public routes
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authRouter);
-  app.use('/api/rooms', roomRouter);
-  app.use('/api/bookings', bookingRouter);
+
+  // Protected multi-tenant routes (req.user.organizationId isolated)
+  app.use('/api/halls', authMiddleware, hallRouter);
+  app.use('/api/bookings', authMiddleware, bookingRouter);
 
   app.use(errorHandler);
 

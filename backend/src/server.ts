@@ -13,7 +13,7 @@ async function startServer(): Promise<void> {
   createSocketServer(httpServer);
   (global as any).socketIO = httpServer;
 
-  httpServer.listen(config.port, () => {
+  httpServer.listen(config.port, '0.0.0.0', () => {
     console.log(`🚀 Server running on http://localhost:${config.port}`);
     console.log(`📊 Environment: ${config.nodeEnv}`);
   });
