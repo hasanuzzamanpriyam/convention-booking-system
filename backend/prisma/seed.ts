@@ -1,4 +1,12 @@
-import { PrismaClient, Shift, BookingStatus, PaymentMethod, Role, SubscriptionStatus } from '@prisma/client';
+import {
+  PrismaClient,
+  Shift,
+  BookingStatus,
+  PaymentMethod,
+  Role,
+  SubscriptionStatus,
+  ExpenseCategory,
+} from '@prisma/client';
 import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
@@ -16,25 +24,66 @@ async function main() {
   console.log('Seeding Convention Center Booking database...');
 
   // Clean existing demo data in order
+  await prisma.eventExpense.deleteMany();
   await prisma.payment.deleteMany();
   await prisma.booking.deleteMany();
+  await prisma.eventPackage.deleteMany();
   await prisma.hall.deleteMany();
   await prisma.user.deleteMany();
   await prisma.organization.deleteMany();
+  await prisma.subscriptionPlan.deleteMany();
+
+  // 0. Create SaaS Subscription Plans
+  const starterPlan = await prisma.subscriptionPlan.create({
+    data: {
+      name: 'Starter Plan',
+      monthlyPrice: 2500,
+      maxHalls: 2,
+      smsEnabled: false,
+      durationDays: 30,
+    },
+  });
+
+  const proPlan = await prisma.subscriptionPlan.create({
+    data: {
+      name: 'Pro Plan',
+      monthlyPrice: 5000,
+      maxHalls: 10,
+      smsEnabled: true,
+      durationDays: 30,
+    },
+  });
+
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 30);
 
   // 1. Create Convention Center Organization
   const org = await prisma.organization.create({
     data: {
       name: 'Royal Bengal Convention Center',
+      slug: 'royal-bengal-convention-center',
       address: 'House 42, Road 11, Banani, Dhaka 1213, Bangladesh',
       phone: '+880 1711-000111',
       logo: '',
       subscriptionStatus: SubscriptionStatus.ACTIVE,
+      planId: proPlan.id,
+      subscriptionExpiresAt: expiresAt,
+      isActive: true,
     },
   });
 
-  // 2. Create Owner & Manager Users
+  // 2. Create Super Admin, Owner & Manager Users
   const passwordHash = await bcrypt.hash('password123', 10);
+
+  await prisma.user.create({
+    data: {
+      organizationId: org.id,
+      name: 'HallSync Super Admin',
+      email: 'superadmin@hallsync.com',
+      passwordHash,
+      role: Role.SUPER_ADMIN,
+    },
+  });
 
   const owner = await prisma.user.create({
     data: {
@@ -77,7 +126,30 @@ async function main() {
     },
   });
 
-  // 4. Create Sample Bookings (current month & upcoming 7 days)
+  // 4. Create Event Packages
+  const weddingPackage = await prisma.eventPackage.create({
+    data: {
+      organizationId: org.id,
+      name: 'Royal Wedding Kacchi Buffet',
+      pricePerPlate: 850,
+      baseHallFee: 100000,
+      description: 'Traditional Mutton Kacchi, Roast, Borhani, Jorda & Salad per plate.',
+      isActive: true,
+    },
+  });
+
+  await prisma.eventPackage.create({
+    data: {
+      organizationId: org.id,
+      name: 'Corporate Seminar & Lunch',
+      pricePerPlate: 550,
+      baseHallFee: 60000,
+      description: 'Morning tea, snacks, projector setup, and executive lunch box.',
+      isActive: true,
+    },
+  });
+
+  // 5. Create Sample Bookings (current month & upcoming 7 days)
   const today = new Date();
   const addDays = (days: number) => {
     const d = new Date(today);
@@ -95,32 +167,59 @@ async function main() {
     data: {
       organizationId: org.id,
       hallId: grandHall.id,
+      packageId: weddingPackage.id,
       customerName: 'Mahmudul Hasan',
       customerPhone: '01712-345678',
+      customerEmail: 'mahmudul@example.com',
       customerAddress: 'Gulshan-2, Dhaka',
       eventType: 'Wedding Reception',
       eventDate: d1,
       shift: Shift.NIGHT,
       guestCount: 650,
-      totalAmount: 135000,
-      discount: 10000,
+      hallFee: 100000,
+      pricePerPlate: 850,
+      otherCharges: 15000,
+      totalAmount: 667500,
+      discount: 17500,
       status: BookingStatus.CONFIRMED,
       notes: 'Stage floral decor + extra 50 chairs requested.',
       activeSlotKey: slotKey(grandHall.id, d1, Shift.NIGHT),
       payments: {
         create: [
           {
-            amount: 50000,
+            amount: 200000,
             paymentMethod: PaymentMethod.BKASH,
             transactionId: 'BKX984210',
             paymentDate: new Date(),
             receivedBy: owner.name,
           },
           {
-            amount: 25000,
+            amount: 150000,
             paymentMethod: PaymentMethod.CASH,
             paymentDate: new Date(),
             receivedBy: manager.name,
+          },
+        ],
+      },
+      expenses: {
+        create: [
+          {
+            organizationId: org.id,
+            category: ExpenseCategory.CATERING,
+            amount: 320000,
+            note: 'Bawarchi & Kacchi raw materials',
+          },
+          {
+            organizationId: org.id,
+            category: ExpenseCategory.DECOR,
+            amount: 45000,
+            note: 'Fresh flower stage decor',
+          },
+          {
+            organizationId: org.id,
+            category: ExpenseCategory.STAFF,
+            amount: 25000,
+            note: 'Waiters & security crew',
           },
         ],
       },
@@ -138,6 +237,7 @@ async function main() {
       eventDate: d2,
       shift: Shift.DAY,
       guestCount: 300,
+      hallFee: 75000,
       totalAmount: 75000,
       discount: 5000,
       status: BookingStatus.HOLD,
@@ -167,6 +267,7 @@ async function main() {
       eventDate: d3,
       shift: Shift.DAY,
       guestCount: 500,
+      hallFee: 120000,
       totalAmount: 120000,
       discount: 0,
       status: BookingStatus.CONFIRMED,
@@ -180,6 +281,16 @@ async function main() {
             transactionId: 'BEFTN-2026-8841',
             paymentDate: new Date(),
             receivedBy: owner.name,
+          },
+        ],
+      },
+      expenses: {
+        create: [
+          {
+            organizationId: org.id,
+            category: ExpenseCategory.UTILITY,
+            amount: 18000,
+            note: 'AC & generator fuel',
           },
         ],
       },
@@ -197,6 +308,7 @@ async function main() {
       eventDate: d4,
       shift: Shift.NIGHT,
       guestCount: 350,
+      hallFee: 80000,
       totalAmount: 80000,
       discount: 5000,
       status: BookingStatus.CONFIRMED,
@@ -227,6 +339,7 @@ async function main() {
       eventDate: d5,
       shift: Shift.DAY,
       guestCount: 400,
+      hallFee: 110000,
       totalAmount: 110000,
       discount: 0,
       status: BookingStatus.CONFIRMED,
@@ -242,11 +355,23 @@ async function main() {
           },
         ],
       },
+      expenses: {
+        create: [
+          {
+            organizationId: org.id,
+            category: ExpenseCategory.STAFF,
+            amount: 15000,
+            note: 'Event staff',
+          },
+        ],
+      },
     },
   });
 
   console.log('Seed completed successfully!');
-  console.log(`Organization: ${org.name}`);
+  console.log(`Plans: ${starterPlan.name}, ${proPlan.name}`);
+  console.log(`Organization: ${org.name} (slug: ${org.slug})`);
+  console.log(`Super Admin Login: superadmin@hallsync.com / password123`);
   console.log(`Owner Login: owner@royalbengal.com / password123`);
   console.log(`Manager Login: manager@royalbengal.com / password123`);
   console.log(`Halls: ${grandHall.name}, ${emeraldHall.name}`);

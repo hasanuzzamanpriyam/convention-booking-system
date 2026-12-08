@@ -7,19 +7,42 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Organization {
-  id                 String             @id @default(cuid())
-  name               String
-  address            String?            @db.Text
-  phone              String?
-  logo               String?            @db.Text
-  subscriptionStatus SubscriptionStatus @default(TRIAL)
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
+model SubscriptionPlan {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  monthlyPrice Decimal  @db.Decimal(12, 2)
+  maxHalls     Int      @default(5)
+  smsEnabled   Boolean  @default(true)
+  durationDays Int      @default(30)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
+  organizations Organization[]
+}
+
+model Organization {
+  id                    String             @id @default(cuid())
+  name                  String
+  slug                  String             @unique
+  address               String?            @db.Text
+  phone                 String?
+  logo                  String?            @db.Text
+  subscriptionStatus    SubscriptionStatus @default(TRIAL)
+  planId                String?
+  subscriptionExpiresAt DateTime?
+  isActive              Boolean            @default(true)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  plan     SubscriptionPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
   users    User[]
   halls    Hall[]
+  packages EventPackage[]
   bookings Booking[]
+  expenses EventExpense[]
+
+  @@index([slug])
+  @@index([planId])
 }
 
 enum SubscriptionStatus {
@@ -67,17 +90,39 @@ model Hall {
   @@index([organizationId])
 }
 
+model EventPackage {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  pricePerPlate  Decimal  @db.Decimal(12, 2)
+  baseHallFee    Decimal  @db.Decimal(12, 2)
+  description    String?  @db.Text
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  bookings     Booking[]
+
+  @@index([organizationId])
+}
+
 model Booking {
   id              String        @id @default(cuid())
   organizationId  String
   hallId          String
+  packageId       String?
   customerName    String
   customerPhone   String
+  customerEmail   String?
   customerAddress String?       @db.Text
   eventType       String
   eventDate       DateTime      @db.Date
   shift           Shift
   guestCount      Int           @default(0)
+  hallFee         Decimal       @default(0) @db.Decimal(12, 2)
+  pricePerPlate   Decimal       @default(0) @db.Decimal(12, 2)
+  otherCharges    Decimal       @default(0) @db.Decimal(12, 2)
   totalAmount     Decimal       @db.Decimal(12, 2)
   discount        Decimal       @default(0) @db.Decimal(12, 2)
   status          BookingStatus @default(HOLD)
@@ -87,9 +132,11 @@ model Booking {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  hall         Hall         @relation(fields: [hallId], references: [id], onDelete: Restrict)
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  hall         Hall           @relation(fields: [hallId], references: [id], onDelete: Restrict)
+  eventPackage EventPackage?  @relation(fields: [packageId], references: [id], onDelete: SetNull)
   payments     Payment[]
+  expenses     EventExpense[]
 
   @@index([organizationId])
   @@index([organizationId, eventDate])
@@ -128,4 +175,29 @@ enum PaymentMethod {
   CASH
   BKASH
   BANK
+}
+
+model EventExpense {
+  id             String          @id @default(cuid())
+  organizationId String
+  bookingId      String
+  category       ExpenseCategory
+  amount         Decimal         @db.Decimal(12, 2)
+  note           String?         @db.Text
+  expenseDate    DateTime        @default(now())
+  createdAt      DateTime        @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  booking      Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([bookingId])
+}
+
+enum ExpenseCategory {
+  CATERING
+  DECOR
+  STAFF
+  UTILITY
+  OTHER
 }

@@ -5,9 +5,12 @@ import toast from 'react-hot-toast';
 import { api } from '@services/api';
 import { Hall } from '@types';
 import { useLanguage } from '@contexts/LanguageContext';
+import { useAuth } from '@hooks/useAuth';
 
 export default function HallsPage() {
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const isOwner = user?.role === 'OWNER';
   const queryClient = useQueryClient();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -83,13 +86,15 @@ export default function HallsPage() {
           <h1 className="text-2xl font-bold text-[#122B4C]">{t('manageHalls')}</h1>
           <p className="text-sm text-slate-500">Configure convention halls, capacities, and base pricing.</p>
         </div>
-        <button
-          onClick={openCreate}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#009D85] hover:bg-[#00826e] text-white text-sm font-semibold transition"
-        >
-          <Plus className="w-4 h-4" />
-          {t('addHall')}
-        </button>
+        {isOwner && (
+          <button
+            onClick={openCreate}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#009D85] hover:bg-[#00826e] text-white text-sm font-semibold transition"
+          >
+            <Plus className="w-4 h-4" />
+            {t('addHall')}
+          </button>
+        )}
       </div>
 
       {isLoading ? (
@@ -128,26 +133,28 @@ export default function HallsPage() {
                 )}
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  onClick={() => openEdit(hall)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100"
-                >
-                  <Edit2 className="w-3.5 h-3.5" />
-                  Edit
-                </button>
-                <button
-                  onClick={() => {
-                    if (confirm(`Delete ${hall.name}?`)) {
-                      deleteMutation.mutate(hall.id);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Delete
-                </button>
-              </div>
+              {isOwner && (
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    onClick={() => openEdit(hall)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (confirm(`Delete ${hall.name}?`)) {
+                        deleteMutation.mutate(hall.id);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium text-red-600 hover:bg-red-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete
+                  </button>
+                </div>
+              )}
             </div>
           ))}
         </div>

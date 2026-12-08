@@ -84,12 +84,18 @@ export default function DashboardPage() {
   };
 
   const openNewBooking = (date: string, shift: Shift = 'DAY', hallId?: string) => {
+    setActiveBooking(null);
     setNewBookingState({
       isOpen: true,
       date,
       shift,
       hallId: hallId || selectedHallId || halls[0]?.id,
     });
+  };
+
+  const openBookingDetails = (booking: Booking) => {
+    setNewBookingState({ isOpen: false });
+    setActiveBooking(booking);
   };
 
   const renderDayCellContent = (arg: DayCellContentArg) => {
@@ -116,7 +122,7 @@ export default function DashboardPage() {
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setActiveBooking(b);
+                openBookingDetails(b);
               }}
               className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold truncate flex items-center gap-1 border transition ${
                 b.status === 'CONFIRMED'
@@ -156,7 +162,7 @@ export default function DashboardPage() {
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setActiveBooking(b);
+                openBookingDetails(b);
               }}
               className={`w-full text-left px-1.5 py-0.5 rounded text-[10px] font-semibold truncate flex items-center gap-1 border transition ${
                 b.status === 'CONFIRMED'
@@ -305,7 +311,11 @@ export default function DashboardPage() {
             height="auto"
             datesSet={handleDatesSet}
             dayCellContent={renderDayCellContent}
-            dateClick={(info) => openNewBooking(info.dateStr, 'DAY')}
+            dateClick={(info) => {
+              const target = info.jsEvent.target as HTMLElement | null;
+              if (target?.closest('button')) return;
+              openNewBooking(info.dateStr, 'DAY');
+            }}
             headerToolbar={{
               left: 'prev,next today',
               center: 'title',

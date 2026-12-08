@@ -8,6 +8,12 @@ import { authRouter } from '@routes/authRoutes';
 import { healthRouter } from '@routes/healthRoutes';
 import { hallRouter } from '@routes/hallRoutes';
 import { bookingRouter } from '@routes/bookingRoutes';
+import { publicRouter } from '@routes/publicRoutes';
+import { adminRouter } from '@routes/adminRoutes';
+import { userRouter } from '@routes/userRoutes';
+import { organizationRouter } from '@routes/organizationRoutes';
+import { packageRouter } from '@routes/packageRoutes';
+import { reportRouter } from '@routes/reportRoutes';
 
 export function createApp(): express.Application {
   const app = express();
@@ -22,13 +28,19 @@ export function createApp(): express.Application {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
-  // Public routes
+  // Public routes (no auth required)
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authRouter);
+  app.use('/api/public', publicRouter);
 
-  // Protected multi-tenant routes (req.user.organizationId isolated)
+  // Protected multi-tenant & role-enforced routes
+  app.use('/api/admin', authMiddleware, adminRouter);
+  app.use('/api/users', authMiddleware, userRouter);
+  app.use('/api/organization', authMiddleware, organizationRouter);
   app.use('/api/halls', authMiddleware, hallRouter);
+  app.use('/api/packages', authMiddleware, packageRouter);
   app.use('/api/bookings', authMiddleware, bookingRouter);
+  app.use('/api/reports', authMiddleware, reportRouter);
 
   app.use(errorHandler);
 

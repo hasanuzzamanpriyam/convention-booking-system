@@ -49,15 +49,15 @@ export function QuickAvailabilityBar({
         <button
           type="button"
           onClick={() => onSelectAvailableSlot(selectedDate, shift, hallId)}
-          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-medium transition w-full"
+          className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-medium transition w-full whitespace-nowrap"
         >
-          <span className="flex items-center gap-1.5">
-            <ShiftIcon className="w-3.5 h-3.5 text-emerald-600" />
-            {shiftLabel}
+          <span className="flex items-center gap-1.5 shrink-0">
+            <ShiftIcon className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>{shiftLabel}</span>
           </span>
-          <span className="inline-flex items-center gap-1 font-semibold">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            {t('available')}
+          <span className="inline-flex items-center gap-1 font-semibold shrink-0">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <span>{t('available')}</span>
           </span>
         </button>
       );
@@ -68,15 +68,15 @@ export function QuickAvailabilityBar({
         <button
           type="button"
           onClick={() => booking && onSelectBooking(booking)}
-          className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-medium transition w-full"
+          className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-medium transition w-full whitespace-nowrap"
         >
-          <span className="flex items-center gap-1.5">
-            <ShiftIcon className="w-3.5 h-3.5 text-amber-600" />
-            {shiftLabel}
+          <span className="flex items-center gap-1.5 shrink-0">
+            <ShiftIcon className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>{shiftLabel}</span>
           </span>
-          <span className="inline-flex items-center gap-1 font-semibold">
-            <Clock className="w-3.5 h-3.5" />
-            {t('hold')}
+          <span className="inline-flex items-center gap-1 font-semibold shrink-0">
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>{t('hold')}</span>
           </span>
         </button>
       );
@@ -86,15 +86,15 @@ export function QuickAvailabilityBar({
       <button
         type="button"
         onClick={() => booking && onSelectBooking(booking)}
-        className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-800 text-xs font-medium transition w-full"
+        className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-800 text-xs font-medium transition w-full whitespace-nowrap"
       >
-        <span className="flex items-center gap-1.5">
-          <ShiftIcon className="w-3.5 h-3.5 text-red-600" />
-          {shiftLabel}
+        <span className="flex items-center gap-1.5 shrink-0">
+          <ShiftIcon className="w-3.5 h-3.5 text-red-600 shrink-0" />
+          <span>{shiftLabel}</span>
         </span>
-        <span className="inline-flex items-center gap-1 font-semibold">
-          <AlertCircle className="w-3.5 h-3.5" />
-          {t('confirmed')}
+        <span className="inline-flex items-center gap-1 font-semibold shrink-0">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>{t('confirmed')}</span>
         </span>
       </button>
     );
@@ -136,11 +136,11 @@ export function QuickAvailabilityBar({
           ))}
         </div>
       ) : data?.halls && data.halls.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {data.halls.map((hall) => (
             <div
               key={hall.id}
-              className="p-3 rounded-lg border border-slate-200 bg-slate-50/70 flex flex-col gap-2"
+              className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col gap-2.5"
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-slate-900 truncate">{hall.name}</h3>

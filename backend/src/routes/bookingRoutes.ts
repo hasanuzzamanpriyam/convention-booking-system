@@ -1,11 +1,16 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { BookingStatus, PaymentMethod, Shift } from '@prisma/client';
+import { BookingStatus, ExpenseCategory, PaymentMethod, Shift } from '@prisma/client';
 import { prisma } from '@config/database';
+import { requireRole } from '@middleware/authMiddleware';
+import { subscriptionGuard } from '@middleware/subscriptionGuard';
+import { notificationService } from '@services/notification.service';
 import { ApiError } from '@utils/apiError';
 import { success } from '@utils/apiResponse';
 
 export const bookingRouter = Router();
+
+bookingRouter.use(requireRole('OWNER', 'MANAGER'));
 
 function parseDateOnly(dateStr: string): Date {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim());
@@ -30,7 +35,11 @@ function enrichBooking<
   T extends {
     totalAmount: unknown;
     discount: unknown;
+    hallFee?: unknown;
+    pricePerPlate?: unknown;
+    otherCharges?: unknown;
     payments?: Array<{ amount: unknown }>;
+    expenses?: Array<{ amount: unknown }>;
   }
 >(booking: T) {
   const totalAmount = Number(booking.totalAmount || 0);
@@ -38,33 +47,52 @@ function enrichBooking<
   const netAmount = Math.max(0, totalAmount - discount);
   const paidAmount = (booking.payments || []).reduce((sum, p) => sum + Number(p.amount || 0), 0);
   const dueAmount = Math.max(0, netAmount - paidAmount);
+  const totalExpenses = (booking.expenses || []).reduce((sum, e) => sum + Number(e.amount || 0), 0);
+  const netProfit = netAmount - totalExpenses;
 
   return {
     ...booking,
+    hallFee: Number(booking.hallFee || 0),
+    pricePerPlate: Number(booking.pricePerPlate || 0),
+    otherCharges: Number(booking.otherCharges || 0),
     totalAmount,
     discount,
     netAmount,
     paidAmount,
     dueAmount,
+    totalExpenses,
+    netProfit,
   };
 }
 
 const createBookingSchema = z.object({
   hallId: z.string().min(1, 'Hall is required'),
+  packageId: z.string().optional().nullable(),
   customerName: z.string().min(2, 'Customer name is required'),
   customerPhone: z.string().min(5, 'Customer phone is required'),
+  customerEmail: z.string().email().optional().or(z.literal('')).nullable(),
   customerAddress: z.string().optional().nullable(),
   eventType: z.string().min(2, 'Event type is required'),
   eventDate: z.string().min(10, 'Event date is required'),
   shift: z.nativeEnum(Shift),
   guestCount: z.coerce.number().int().min(0).default(0),
-  totalAmount: z.coerce.number().min(0, 'Total amount must be non-negative'),
+  hallFee: z.coerce.number().min(0).optional(),
+  pricePerPlate: z.coerce.number().min(0).optional(),
+  otherCharges: z.coerce.number().min(0).optional().default(0),
+  totalAmount: z.coerce.number().min(0, 'Total amount must be non-negative').optional(),
   discount: z.coerce.number().min(0).default(0),
   status: z.enum(['CONFIRMED', 'HOLD']).default('HOLD'),
   notes: z.string().optional().nullable(),
   advanceAmount: z.coerce.number().min(0).optional().default(0),
   paymentMethod: z.nativeEnum(PaymentMethod).optional().default(PaymentMethod.CASH),
   transactionId: z.string().optional().nullable(),
+});
+
+const expenseSchema = z.object({
+  category: z.nativeEnum(ExpenseCategory),
+  amount: z.coerce.number().positive('Expense amount must be greater than 0'),
+  note: z.string().optional().nullable(),
+  expenseDate: z.string().optional(),
 });
 
 const statusUpdateSchema = z.object({
@@ -129,6 +157,54 @@ bookingRouter.get('/summary', async (req: Request, res: Response, next: NextFunc
   }
 });
 
+// GET /api/bookings/reports/financial (OWNER only)
+bookingRouter.get('/reports/financial', requireRole('OWNER'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const bookings = await prisma.booking.findMany({
+      where: {
+        organizationId: orgId,
+        status: { in: [BookingStatus.CONFIRMED, BookingStatus.HOLD] },
+      },
+      include: {
+        hall: true,
+        payments: true,
+      },
+    });
+
+    let totalBilled = 0;
+    let totalDiscount = 0;
+    let totalCollected = 0;
+    let totalDue = 0;
+    const byMethod: Record<string, number> = { CASH: 0, BKASH: 0, BANK: 0 };
+
+    for (const b of bookings) {
+      const e = enrichBooking(b);
+      totalBilled += e.totalAmount;
+      totalDiscount += e.discount;
+      totalCollected += e.paidAmount;
+      totalDue += e.dueAmount;
+      for (const p of b.payments) {
+        byMethod[p.paymentMethod] = (byMethod[p.paymentMethod] || 0) + Number(p.amount || 0);
+      }
+    }
+
+    res.json(
+      success({
+        totalBookings: bookings.length,
+        totalBilled,
+        totalDiscount,
+        netBilled: Math.max(0, totalBilled - totalDiscount),
+        totalCollected,
+        totalDue,
+        byMethod,
+      })
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/bookings/calendar?month=12&year=2026&hallId=...
 bookingRouter.get('/calendar', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -157,8 +233,12 @@ bookingRouter.get('/calendar', async (req: Request, res: Response, next: NextFun
       },
       include: {
         hall: true,
+        eventPackage: true,
         payments: {
           orderBy: { paymentDate: 'desc' },
+        },
+        expenses: {
+          orderBy: { expenseDate: 'desc' },
         },
         organization: true,
       },
@@ -255,8 +335,12 @@ bookingRouter.get('/', async (req: Request, res: Response, next: NextFunction) =
       },
       include: {
         hall: true,
+        eventPackage: true,
         payments: {
           orderBy: { paymentDate: 'desc' },
+        },
+        expenses: {
+          orderBy: { expenseDate: 'desc' },
         },
         organization: true,
       },
@@ -279,8 +363,12 @@ bookingRouter.get('/:id', async (req: Request, res: Response, next: NextFunction
       },
       include: {
         hall: true,
+        eventPackage: true,
         payments: {
           orderBy: { paymentDate: 'desc' },
+        },
+        expenses: {
+          orderBy: { expenseDate: 'desc' },
         },
         organization: true,
       },
@@ -297,7 +385,7 @@ bookingRouter.get('/:id', async (req: Request, res: Response, next: NextFunction
 });
 
 // POST /api/bookings
-bookingRouter.post('/', async (req: Request, res: Response, next: NextFunction) => {
+bookingRouter.post('/', subscriptionGuard, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const body = createBookingSchema.parse(req.body);
     const orgId = req.user!.organizationId;
@@ -330,18 +418,54 @@ bookingRouter.post('/', async (req: Request, res: Response, next: NextFunction) 
         );
       }
 
+      let resolvedPackageId: string | null = null;
+      let resolvedHallFee = body.hallFee ?? 0;
+      let resolvedPricePerPlate = body.pricePerPlate ?? 0;
+      const resolvedOtherCharges = body.otherCharges ?? 0;
+
+      if (body.packageId) {
+        const pkg = await tx.eventPackage.findFirst({
+          where: { id: body.packageId, organizationId: orgId },
+        });
+        if (!pkg) {
+          throw ApiError.notFound('PACKAGE_NOT_FOUND', 'Selected event package not found');
+        }
+        resolvedPackageId = pkg.id;
+        if (body.hallFee === undefined) {
+          resolvedHallFee = Number(pkg.baseHallFee);
+        }
+        if (body.pricePerPlate === undefined) {
+          resolvedPricePerPlate = Number(pkg.pricePerPlate);
+        }
+      }
+
+      const usesItemizedPricing =
+        body.packageId !== undefined ||
+        body.hallFee !== undefined ||
+        body.pricePerPlate !== undefined ||
+        (body.otherCharges !== undefined && body.otherCharges > 0);
+
+      const computedTotalAmount = usesItemizedPricing
+        ? resolvedHallFee + body.guestCount * resolvedPricePerPlate + resolvedOtherCharges
+        : body.totalAmount ?? Number(hall.basePrice);
+
       const booking = await tx.booking.create({
         data: {
           organizationId: orgId,
           hallId: hall.id,
+          packageId: resolvedPackageId,
           customerName: body.customerName.trim(),
           customerPhone: body.customerPhone.trim(),
+          customerEmail: body.customerEmail?.trim() || null,
           customerAddress: body.customerAddress?.trim() || null,
           eventType: body.eventType.trim(),
           eventDate,
           shift: body.shift,
           guestCount: body.guestCount,
-          totalAmount: body.totalAmount,
+          hallFee: resolvedHallFee,
+          pricePerPlate: resolvedPricePerPlate,
+          otherCharges: resolvedOtherCharges,
+          totalAmount: computedTotalAmount,
           discount: body.discount,
           status: body.status,
           notes: body.notes?.trim() || null,
@@ -366,7 +490,9 @@ bookingRouter.post('/', async (req: Request, res: Response, next: NextFunction) 
         where: { id: booking.id },
         include: {
           hall: true,
+          eventPackage: true,
           payments: { orderBy: { paymentDate: 'desc' } },
+          expenses: { orderBy: { expenseDate: 'desc' } },
           organization: true,
         },
       });
@@ -394,6 +520,14 @@ bookingRouter.patch('/:id/status', async (req: Request, res: Response, next: Nex
 
       if (!booking) {
         throw ApiError.notFound('BOOKING_NOT_FOUND', 'Booking not found');
+      }
+
+      // Only OWNER can approve/reject HOLD bookings
+      if (booking.status === BookingStatus.HOLD && req.user!.role !== 'OWNER') {
+        throw ApiError.forbidden(
+          'OWNER_ONLY',
+          'Only the Organization Owner can approve or reject HOLD bookings'
+        );
       }
 
       let nextActiveSlotKey: string | null = booking.activeSlotKey;
@@ -433,7 +567,32 @@ bookingRouter.patch('/:id/status', async (req: Request, res: Response, next: Nex
       });
     });
 
-    res.json(success(enrichBooking(updated)));
+    const enriched = enrichBooking(updated);
+
+    // Trigger automated Email & SMS notification on CONFIRMED or CANCELLED (Step 10)
+    if (updated.status === BookingStatus.CONFIRMED || updated.status === BookingStatus.CANCELLED) {
+      notificationService
+        .notifyBookingStatusChange({
+          bookingId: updated.id,
+          customerName: updated.customerName,
+          customerPhone: updated.customerPhone,
+          customerEmail: updated.customerEmail,
+          eventType: updated.eventType,
+          eventDate: updated.eventDate,
+          shift: updated.shift,
+          status: updated.status,
+          totalAmount: enriched.totalAmount,
+          discount: enriched.discount,
+          paidAmount: enriched.paidAmount,
+          dueAmount: enriched.dueAmount,
+          hallName: updated.hall.name,
+          organizationName: updated.organization.name,
+          organizationPhone: updated.organization.phone,
+        })
+        .catch((err) => console.error('[Notification Error]', err));
+    }
+
+    res.json(success(enriched));
   } catch (err) {
     next(err);
   }
@@ -478,12 +637,112 @@ bookingRouter.post('/:id/payments', async (req: Request, res: Response, next: Ne
       where: { id: booking.id },
       include: {
         hall: true,
+        eventPackage: true,
         payments: { orderBy: { paymentDate: 'desc' } },
+        expenses: { orderBy: { expenseDate: 'desc' } },
         organization: true,
       },
     });
 
     res.status(201).json(success(enrichBooking(updated)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/bookings/:bookingId/expenses
+bookingRouter.get('/:bookingId/expenses', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const booking = await prisma.booking.findFirst({
+      where: { id: req.params.bookingId, organizationId: req.user!.organizationId },
+      select: { id: true },
+    });
+    if (!booking) {
+      throw ApiError.notFound('BOOKING_NOT_FOUND', 'Booking not found');
+    }
+
+    const expenses = await prisma.eventExpense.findMany({
+      where: { bookingId: booking.id, organizationId: req.user!.organizationId },
+      orderBy: { expenseDate: 'desc' },
+    });
+
+    res.json(success(expenses.map((e) => ({ ...e, amount: Number(e.amount) }))));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/bookings/:bookingId/expenses
+bookingRouter.post('/:bookingId/expenses', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const body = expenseSchema.parse(req.body);
+    const orgId = req.user!.organizationId;
+
+    const booking = await prisma.booking.findFirst({
+      where: { id: req.params.bookingId, organizationId: orgId },
+      select: { id: true },
+    });
+    if (!booking) {
+      throw ApiError.notFound('BOOKING_NOT_FOUND', 'Booking not found');
+    }
+
+    await prisma.eventExpense.create({
+      data: {
+        organizationId: orgId,
+        bookingId: booking.id,
+        category: body.category,
+        amount: body.amount,
+        note: body.note?.trim() || null,
+        expenseDate: body.expenseDate ? new Date(body.expenseDate) : new Date(),
+      },
+    });
+
+    const updated = await prisma.booking.findUniqueOrThrow({
+      where: { id: booking.id },
+      include: {
+        hall: true,
+        eventPackage: true,
+        payments: { orderBy: { paymentDate: 'desc' } },
+        expenses: { orderBy: { expenseDate: 'desc' } },
+        organization: true,
+      },
+    });
+
+    res.status(201).json(success(enrichBooking(updated)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/bookings/:bookingId/expenses/:expenseId
+bookingRouter.delete('/:bookingId/expenses/:expenseId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const orgId = req.user!.organizationId;
+    const existing = await prisma.eventExpense.findFirst({
+      where: {
+        id: req.params.expenseId,
+        bookingId: req.params.bookingId,
+        organizationId: orgId,
+      },
+    });
+    if (!existing) {
+      throw ApiError.notFound('EXPENSE_NOT_FOUND', 'Expense record not found');
+    }
+
+    await prisma.eventExpense.delete({ where: { id: existing.id } });
+
+    const updated = await prisma.booking.findUniqueOrThrow({
+      where: { id: req.params.bookingId },
+      include: {
+        hall: true,
+        eventPackage: true,
+        payments: { orderBy: { paymentDate: 'desc' } },
+        expenses: { orderBy: { expenseDate: 'desc' } },
+        organization: true,
+      },
+    });
+
+    res.json(success(enrichBooking(updated)));
   } catch (err) {
     next(err);
   }

@@ -1,5 +1,16 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Building2, CalendarCheck, LogOut, X } from 'lucide-react';
+import {
+  LayoutDashboard,
+  Building2,
+  CalendarCheck,
+  LogOut,
+  X,
+  ShieldCheck,
+  Settings,
+  Globe,
+  Utensils,
+  TrendingUp,
+} from 'lucide-react';
 import { useAuth } from '@hooks/useAuth';
 import { useLanguage } from '@contexts/LanguageContext';
 import { HallSyncLogo } from './HallSyncLogo';
@@ -10,14 +21,27 @@ interface SidebarProps {
 }
 
 export function Sidebar({ isOpen, onClose }: SidebarProps) {
-  const { organization, logout } = useAuth();
+  const { user, organization, logout } = useAuth();
   const { t } = useLanguage();
 
-  const navigation = [
-    { name: t('dashboard'), href: '/', icon: LayoutDashboard },
-    { name: t('halls'), href: '/halls', icon: Building2 },
-    { name: t('bookings'), href: '/bookings', icon: CalendarCheck },
-  ];
+  const navigation =
+    user?.role === 'SUPER_ADMIN'
+      ? [{ name: 'Super Admin & Billing', href: '/super-admin', icon: ShieldCheck }]
+      : user?.role === 'OWNER'
+      ? [
+          { name: t('dashboard'), href: '/', icon: LayoutDashboard },
+          { name: t('halls'), href: '/halls', icon: Building2 },
+          { name: 'Packages', href: '/packages', icon: Utensils },
+          { name: t('bookings'), href: '/bookings', icon: CalendarCheck },
+          { name: 'Event P&L', href: '/reports', icon: TrendingUp },
+          { name: 'Team & Settings', href: '/settings', icon: Settings },
+        ]
+      : [
+          { name: t('dashboard'), href: '/', icon: LayoutDashboard },
+          { name: t('halls'), href: '/halls', icon: Building2 },
+          { name: 'Packages', href: '/packages', icon: Utensils },
+          { name: t('bookings'), href: '/bookings', icon: CalendarCheck },
+        ];
 
   return (
     <>
@@ -64,15 +88,26 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                 <span>{item.name}</span>
               </NavLink>
             ))}
+
+            <NavLink
+              to="/venues"
+              onClick={onClose}
+              className="flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-slate-300 hover:bg-white/10 hover:text-white transition"
+            >
+              <Globe className="w-5 h-5 text-[#F3A712]" />
+              <span>Public Venues</span>
+            </NavLink>
           </div>
 
           <div className="pt-4 border-t border-white/10">
             <div className="px-3.5 py-2.5 mb-2 bg-white/5 border border-white/10 rounded-lg">
               <p className="text-[10px] font-semibold text-[#F3A712] uppercase tracking-wider">
-                Organization
+                {user?.role || 'USER'}
               </p>
               <p className="text-sm font-semibold text-white truncate mt-0.5">
-                {organization?.name || 'Convention Center'}
+                {user?.role === 'SUPER_ADMIN'
+                  ? 'Platform Administration'
+                  : organization?.name || 'Convention Center'}
               </p>
             </div>
             <button

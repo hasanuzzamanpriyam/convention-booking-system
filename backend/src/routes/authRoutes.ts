@@ -30,6 +30,16 @@ function signToken(payload: JwtPayload): string {
   });
 }
 
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .slice(0, 60) || 'venue';
+}
+
 // POST /api/auth/register -> creates Organization + OWNER User and returns JWT
 authRouter.post('/register', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -45,13 +55,24 @@ authRouter.post('/register', async (req: Request, res: Response, next: NextFunct
     const passwordHash = await bcrypt.hash(body.password, 10);
 
     const result = await prisma.$transaction(async (tx) => {
+      const baseSlug = slugify(body.organizationName);
+      const existingSlug = await tx.organization.findUnique({ where: { slug: baseSlug } });
+      const uniqueSlug = existingSlug ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
+
+      const trialExpiry = new Date();
+      trialExpiry.setDate(trialExpiry.getDate() + 14);
+
       const organization = await tx.organization.create({
         data: {
           name: body.organizationName.trim(),
+          slug: uniqueSlug,
           address: body.organizationAddress?.trim() || null,
           phone: body.organizationPhone?.trim() || null,
           subscriptionStatus: 'TRIAL',
+          subscriptionExpiresAt: trialExpiry,
+          isActive: true,
         },
+        include: { plan: true },
       });
 
       const user = await tx.user.create({
@@ -100,7 +121,7 @@ authRouter.post('/login', async (req: Request, res: Response, next: NextFunction
 
     const user = await prisma.user.findUnique({
       where: { email: body.email.toLowerCase().trim() },
-      include: { organization: true },
+      include: { organization: { include: { plan: true } } },
     });
 
     if (!user) {
@@ -152,7 +173,7 @@ authRouter.get('/me', authMiddleware, async (req: Request, res: Response, next: 
         name: true,
         email: true,
         role: true,
-        organization: true,
+        organization: { include: { plan: true } },
       },
     });
 

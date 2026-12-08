@@ -1,6 +1,8 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '@config/database';
+import { requireRole } from '@middleware/authMiddleware';
+import { subscriptionGuard } from '@middleware/subscriptionGuard';
 import { ApiError } from '@utils/apiError';
 import { success } from '@utils/apiResponse';
 
@@ -14,7 +16,7 @@ const hallSchema = z.object({
 });
 
 // GET /api/halls
-hallRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
+hallRouter.get('/', requireRole('OWNER', 'MANAGER'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const halls = await prisma.hall.findMany({
       where: { organizationId: req.user!.organizationId },
@@ -27,7 +29,7 @@ hallRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
 });
 
 // GET /api/halls/:id
-hallRouter.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
+hallRouter.get('/:id', requireRole('OWNER', 'MANAGER'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const hall = await prisma.hall.findFirst({
       where: {
@@ -45,9 +47,20 @@ hallRouter.get('/:id', async (req: Request, res: Response, next: NextFunction) =
 });
 
 // POST /api/halls
-hallRouter.post('/', async (req: Request, res: Response, next: NextFunction) => {
+hallRouter.post('/', requireRole('OWNER'), subscriptionGuard, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const body = hallSchema.parse(req.body);
+    const org = await prisma.organization.findUnique({
+      where: { id: req.user!.organizationId },
+      include: { plan: true, _count: { select: { halls: true } } },
+    });
+    if (org?.plan && org._count.halls >= org.plan.maxHalls) {
+      throw new ApiError(
+        402,
+        'HALL_LIMIT_REACHED',
+        `Your current plan (${org.plan.name}) allows up to ${org.plan.maxHalls} halls. Please upgrade your subscription.`
+      );
+    }
     const hall = await prisma.hall.create({
       data: {
         organizationId: req.user!.organizationId,
@@ -64,7 +77,7 @@ hallRouter.post('/', async (req: Request, res: Response, next: NextFunction) => 
 });
 
 // PUT /api/halls/:id
-hallRouter.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
+hallRouter.put('/:id', requireRole('OWNER'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const body = hallSchema.partial().parse(req.body);
     const existing = await prisma.hall.findFirst({
@@ -89,7 +102,7 @@ hallRouter.put('/:id', async (req: Request, res: Response, next: NextFunction) =
 });
 
 // PATCH /api/halls/:id
-hallRouter.patch('/:id', async (req: Request, res: Response, next: NextFunction) => {
+hallRouter.patch('/:id', requireRole('OWNER'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const body = hallSchema.partial().parse(req.body);
     const existing = await prisma.hall.findFirst({
@@ -114,7 +127,7 @@ hallRouter.patch('/:id', async (req: Request, res: Response, next: NextFunction)
 });
 
 // DELETE /api/halls/:id
-hallRouter.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
+hallRouter.delete('/:id', requireRole('OWNER'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const existing = await prisma.hall.findFirst({
       where: { id: req.params.id, organizationId: req.user!.organizationId },
