@@ -17,6 +17,7 @@ import SuperAdminPage from '@pages/SuperAdminPage';
 import OwnerSettingsPage from '@pages/OwnerSettingsPage';
 import CashHandoverPage from '@pages/CashHandoverPage';
 import AuditLogsPage from '@pages/AuditLogsPage';
+import ProfilePage from '@pages/ProfilePage';
 
 function ProtectedRoute({
   children,
@@ -172,6 +173,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={['OWNER']}>
               <OwnerSettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <ProtectedRoute allowedRoles={['OWNER', 'MANAGER']}>
+              <ProfilePage />
             </ProtectedRoute>
           }
         />

@@ -6,3 +6,4 @@ export { default as DashboardPage } from './DashboardPage';
 export { default as EventsPage } from './EventsPage';
 export { default as ResourcesPage } from './ResourcesPage';
 export { default as InvoicesPage } from './InvoicesPage';
+export { default as ProfilePage } from './ProfilePage';

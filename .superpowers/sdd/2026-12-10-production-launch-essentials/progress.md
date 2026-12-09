@@ -28,6 +28,57 @@ BASE: eada108f76dfcbd1a09a4837285c1e749640f683
 
 ## Task 2b: Backend Auth Routes - Change Password, Forgot Password, Reset Password
 
+**Status:** complete
+**Implementer:** ses_da310e330ffe6KF2Ku1iUqtmlq
+**Report:** task-2b-report.md
+**Review:** PASS (spec_compliance: PASS, quality: PASS)
+**Commits:** 2763e06..aa26e55
+**Review Status:** Complete
+
+---
+
+## Task 2c: Notification Service - Password Reset Email (completed in 2b)
+
+**Status:** complete (included in Task 2b)
+**Review:** PASS
+
+---
+
+## Task 2d: Frontend - AuthContext & API Updates
+
+**Status:** complete
+**Implementer:** ses_da30b3abaffesext3ks10FwRxN
+**Report:** task-2d-report.md
+**Review:** PASS (spec_compliance: PASS, quality: PASS)
+**Commits:** aa26e55..499b602
+**Review Status:** Complete
+
+---
+
+## Task 2e: Frontend - Forgot Password Page
+
+**Status:** complete
+**Implementer:** ses_da307f13bffeGnZO7InyV9ltda
+**Report:** task-2e-report.md
+**Review:** PASS (spec_compliance: PASS, quality: PASS)
+**Commits:** 499b602..1c5891a
+**Review Status:** Complete
+
+---
+
+## Task 2f: Frontend - Reset Password Page
+
+**Status:** complete
+**Implementer:** ses_da30315feffeJzSouCDalzS3gf
+**Report:** task-2f-report.md
+**Review:** PASS (spec_compliance: PASS, quality: PASS)
+**Commits:** 1c5891a..4d9c1a0
+**Review Status:** Complete
+
+---
+
+## Task 2g: Frontend - Profile Page (Profile + Security Tabs)
+
 **Status:** pending
 **Implementer:** 
 **Report:** 
