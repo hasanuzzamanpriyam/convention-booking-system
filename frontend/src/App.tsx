@@ -5,6 +5,7 @@ import Layout from '@components/Layout';
 import LoginPage from '@pages/LoginPage';
 import RegisterPage from '@pages/RegisterPage';
 import ForgotPasswordPage from '@pages/ForgotPasswordPage';
+import ResetPasswordPage from '@pages/ResetPasswordPage';
 import DashboardPage from '@pages/DashboardPage';
 import HallsPage from '@pages/HallsPage';
 import PackagesPage from '@pages/PackagesPage';
@@ -75,6 +76,14 @@ export default function App() {
         element={
           <PublicRoute>
             <ForgotPasswordPage />
+          </PublicRoute>
+        }
+      />
+      <Route
+        path="/reset-password"
+        element={
+          <PublicRoute>
+            <ResetPasswordPage />
           </PublicRoute>
         }
       />
