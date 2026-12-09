@@ -237,6 +237,28 @@ export interface ApiErrorPayload {
   details?: Record<string, unknown>;
 }
 
+export interface PublicHall {
+  id: string;
+  name: string;
+  capacity: number;
+  basePrice: number;
+  description?: string | null;
+  photos?: string[];
+  dayAvailable?: boolean;
+  nightAvailable?: boolean;
+  isAvailable?: boolean;
+}
+
+export interface PublicVenue {
+  id: string;
+  name: string;
+  slug: string;
+  address?: string | null;
+  phone?: string | null;
+  logo?: string | null;
+  halls: PublicHall[];
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;

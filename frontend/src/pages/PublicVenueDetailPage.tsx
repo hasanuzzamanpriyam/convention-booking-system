@@ -13,16 +13,8 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '@services/api';
-import { Shift } from '@types';
+import { Shift, PublicHall } from '@types';
 import { HallSyncLogo } from '@components/HallSyncLogo';
-
-interface PublicHall {
-  id: string;
-  name: string;
-  capacity: number;
-  basePrice: number;
-  description?: string | null;
-}
 
 interface AvailabilitySlot {
   hallId: string;
@@ -266,6 +258,21 @@ export default function PublicVenueDetailPage() {
                         </span>
                       </div>
                     </div>
+
+                    {hall.photos && hall.photos.length > 0 && (
+                      <div className="mb-4 px-4">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {hall.photos.map((photo, idx) => (
+                            <img
+                              key={idx}
+                              src={photo}
+                              alt={`${hall.name} photo ${idx + 1}`}
+                              className="w-full aspect-square object-cover rounded-lg border border-slate-200 cursor-pointer hover:opacity-90 transition"
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     <div className="p-4 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2">
                       {daysInMonth.map((dateStr) => {

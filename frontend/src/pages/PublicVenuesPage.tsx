@@ -14,27 +14,7 @@ import {
 } from 'lucide-react';
 import { api } from '@services/api';
 import { HallSyncLogo } from '@components/HallSyncLogo';
-
-interface PublicHall {
-  id: string;
-  name: string;
-  capacity: number;
-  basePrice: number;
-  description?: string | null;
-  dayAvailable?: boolean;
-  nightAvailable?: boolean;
-  isAvailable?: boolean;
-}
-
-interface PublicVenue {
-  id: string;
-  name: string;
-  slug: string;
-  address?: string | null;
-  phone?: string | null;
-  logo?: string | null;
-  halls: PublicHall[];
-}
+import { PublicHall, PublicVenue } from '@types';
 
 export default function PublicVenuesPage() {
   const [filterDate, setFilterDate] = useState('');
@@ -201,6 +181,19 @@ export default function PublicVenuesPage() {
                   key={venue.id}
                   className="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition overflow-hidden flex flex-col justify-between"
                 >
+                  <div className="relative aspect-video overflow-hidden rounded-t-2xl bg-slate-100">
+                    {venue.halls[0]?.photos?.[0] ? (
+                      <img
+                        src={venue.halls[0].photos[0]}
+                        alt={venue.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-slate-400">
+                        <Building2 className="w-12 h-12" />
+                      </div>
+                    )}
+                  </div>
                   <div className="p-6 space-y-4">
                     <div>
                       <h3 className="text-lg font-bold text-[#122B4C]">{venue.name}</h3>
