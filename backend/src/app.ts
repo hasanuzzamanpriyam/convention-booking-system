@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import path from 'path';
 import { config } from '@config/index';
 import { errorHandler } from '@middleware/errorHandler';
 import { authMiddleware } from '@middleware/authMiddleware';
@@ -16,6 +17,7 @@ import { packageRouter } from '@routes/packageRoutes';
 import { reportRouter } from '@routes/reportRoutes';
 import { auditRouter } from '@routes/auditRoutes';
 import { cashHandoverRouter } from '@routes/cashHandoverRoutes';
+import { uploadRouter } from '@routes/uploadRoutes';
 
 export function createApp(): express.Application {
   const app = express();
@@ -44,6 +46,9 @@ export function createApp(): express.Application {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
+  // Static file serving for uploads
+  app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+
   // Public routes (no auth required)
   app.use('/api/health', healthRouter);
   app.use('/api/auth', authRouter);
@@ -59,6 +64,9 @@ export function createApp(): express.Application {
   app.use('/api/reports', authMiddleware, reportRouter);
   app.use('/api/audit-logs', authMiddleware, auditRouter);
   app.use('/api/cash-handovers', authMiddleware, cashHandoverRouter);
+
+  // Upload routes (protected by auth + OWNER role)
+  app.use('/api/upload', authMiddleware, uploadRouter);
 
   app.use(errorHandler);
 

@@ -79,6 +79,28 @@ BASE: eada108f76dfcbd1a09a4837285c1e749640f683
 
 ## Task 2g: Frontend - Profile Page (Profile + Security Tabs)
 
+**Status:** complete
+**Implementer:** ses_da2fd789effeo2HHnxuvNiEEXE
+**Report:** task-2g-report.md
+**Review:** PASS (spec_compliance: PASS, quality: PASS)
+**Commits:** 4d9c1a0..962bf52
+**Review Status:** Complete
+
+---
+
+## Task 3a: Hall Photos Schema Update
+
+**Status:** complete
+**Implementer:** ses_da2f59b30ffea2YZovYOzlWkV4
+**Report:** task-3a-report.md
+**Review:** PASS (spec_compliance: PASS, quality: PASS)
+**Commits:** 962bf52..3884fbb
+**Review Status:** Complete
+
+---
+
+## Task 3b: Backend Upload Routes with Multer
+
 **Status:** pending
 **Implementer:** 
 **Report:** 
