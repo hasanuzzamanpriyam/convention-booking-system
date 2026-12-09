@@ -101,6 +101,28 @@ BASE: eada108f76dfcbd1a09a4837285c1e749640f683
 
 ## Task 3b: Backend Upload Routes with Multer
 
+**Status:** complete
+**Implementer:** ses_da2ed269effeW3F75ATS5o2xIv
+**Report:** task-3b-report.md
+**Review:** PASS (spec_compliance: PASS, quality: PASS)
+**Commits:** 3884fbb..a92ed3b
+**Review Status:** Complete
+
+---
+
+## Task 3c: Frontend - OwnerSettingsPage Logo Upload
+
+**Status:** complete
+**Implementer:** ses_da2e26f8affeyYUZNXP7KcywLs
+**Report:** task-3c-report.md
+**Review:** PASS (spec_compliance: PASS, quality: PASS)
+**Commits:** a92ed3b..9dc3ef4
+**Review Status:** Complete
+
+---
+
+## Task 3d: Frontend - HallsPage Photo Upload
+
 **Status:** pending
 **Implementer:** 
 **Report:** 

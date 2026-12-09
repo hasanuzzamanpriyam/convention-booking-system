@@ -49,6 +49,7 @@ export interface Hall {
   capacity: number;
   basePrice: number;
   description?: string | null;
+  photos?: string[];
   createdAt?: string;
 }
 

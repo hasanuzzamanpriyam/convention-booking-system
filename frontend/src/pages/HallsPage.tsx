@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Building2, Plus, Users, Trash2, Edit2, X } from 'lucide-react';
+import { Building2, Plus, Users, Trash2, Edit2, X, Upload, Image } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '@services/api';
 import { Hall } from '@types';
@@ -21,10 +21,22 @@ export default function HallsPage() {
   const [description, setDescription] = useState('');
   const [parentHallId, setParentHallId] = useState('');
 
+  // Photo upload state per hall
+  const [hallPhotos, setHallPhotos] = useState<Record<string, { uploading: boolean; previews: string[] }>>({});
+
   const { data: halls = [], isLoading } = useQuery({
     queryKey: ['halls'],
     queryFn: () => api.get<Hall[]>('/halls'),
   });
+
+  // Initialize photo previews from halls data
+  useEffect(() => {
+    const initial: Record<string, { uploading: boolean; previews: string[] }> = {};
+    halls.forEach((h) => {
+      initial[h.id] = { uploading: false, previews: h.photos || [] };
+    });
+    setHallPhotos(initial);
+  }, [halls]);
 
   const saveMutation = useMutation({
     mutationFn: (payload: {
@@ -52,6 +64,47 @@ export default function HallsPage() {
     },
     onError: (err: any) => toast.error(err?.message || 'Cannot delete hall with existing bookings'),
   });
+
+  // Photo upload handler for a specific hall
+  const handleHallPhotosUpload = async (hallId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    if (files.some((f) => !['image/jpeg', 'image/png', 'image/webp'].includes(f.type))) {
+      toast.error('Only JPEG, PNG, and WebP images are allowed');
+      return;
+    }
+    if (files.some((f) => f.size > 5 * 1024 * 1024)) {
+      toast.error('Each file must be less than 5MB');
+      return;
+    }
+
+    setHallPhotos((prev) => ({ ...prev, [hallId]: { ...prev[hallId], uploading: true } }));
+
+    try {
+      const { photos } = await api.uploadHallPhotos(hallId, files);
+      setHallPhotos((prev) => ({ ...prev, [hallId]: { uploading: false, previews: photos } }));
+      toast.success(`${files.length} photo(s) uploaded`);
+      queryClient.invalidateQueries({ queryKey: ['halls'] });
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to upload photos');
+      setHallPhotos((prev) => ({ ...prev, [hallId]: { ...prev[hallId], uploading: false } }));
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  // Delete photo handler
+  const handleDeletePhoto = async (hallId: string, photoIndex: number) => {
+    if (!confirm('Delete this photo?')) return;
+    try {
+      const { photos } = await api.deleteHallPhoto(hallId, photoIndex);
+      setHallPhotos((prev) => ({ ...prev, [hallId]: { ...prev[hallId], previews: photos } }));
+      toast.success('Photo deleted');
+      queryClient.invalidateQueries({ queryKey: ['halls'] });
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to delete photo');
+    }
+  };
 
   const openCreate = () => {
     setEditingHall(null);
@@ -151,6 +204,52 @@ export default function HallsPage() {
                 {hall.description && (
                   <p className="text-xs text-slate-600 mt-3 line-clamp-2">{hall.description}</p>
                 )}
+
+                {/* Hall Photos Gallery */}
+                {isOwner && (
+                  <div className="mt-4">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Hall Photos</label>
+                    <div className="flex items-center gap-2 mb-2">
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                        onChange={(e) => handleHallPhotosUpload(hall.id, e)}
+                        disabled={hallPhotos[hall.id]?.uploading}
+                        className="sr-only"
+                        id={`hall-photos-${hall.id}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById(`hall-photos-${hall.id}`)?.click()}
+                        disabled={hallPhotos[hall.id]?.uploading}
+                        className="px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition disabled:opacity-50 flex items-center gap-1.5"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> Add Photos
+                      </button>
+                      {hallPhotos[hall.id]?.uploading && <span className="text-xs text-[#009D85]">Uploading...</span>}
+                    </div>
+
+                    {hallPhotos[hall.id]?.previews.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {hallPhotos[hall.id].previews.map((photo, idx) => (
+                          <div key={idx} className="relative aspect-square rounded-lg overflow-hidden border border-slate-200 bg-slate-50 group">
+                            <img src={photo} alt={`Hall photo ${idx + 1}`} className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePhoto(hall.id, idx)}
+                              className="absolute top-1 right-1 p-1 bg-red-600 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                              title="Delete photo"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
               </div>
 
               {isOwner && (

@@ -83,6 +83,26 @@ class ApiClient {
     });
     return response.data.data as { logo: string };
   }
+
+  async uploadHallPhotos(hallId: string, files: File[]) {
+    const formData = new FormData();
+    formData.append('hallId', hallId);
+    files.forEach((f) => formData.append('photos', f));
+    const response = await this.client.post<ApiResponse<{ photos: string[] }>>('/upload/hall-photos', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data.data as { photos: string[] };
+  }
+
+  async deleteHallPhoto(hallId: string, photoIndex: number) {
+    const formData = new FormData();
+    formData.append('hallId', hallId);
+    const response = await this.client.delete<ApiResponse<{ photos: string[] }>>(`/upload/hall-photos/${photoIndex}`, {
+      data: formData,
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data.data as { photos: string[] };
+  }
 }
 
 export const api = new ApiClient();
