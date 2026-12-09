@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Building2, UserPlus, Trash2, Wallet, ExternalLink } from 'lucide-react';
+import { Building2, UserPlus, Trash2, Wallet, ExternalLink, Upload, Image, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { api } from '@services/api';
 import { Organization } from '@types';
@@ -39,14 +39,43 @@ export default function OwnerSettingsPage() {
   const [orgName, setOrgName] = useState('');
   const [orgPhone, setOrgPhone] = useState('');
   const [orgAddress, setOrgAddress] = useState('');
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (org) {
       setOrgName(org.name || '');
       setOrgPhone(org.phone || '');
       setOrgAddress(org.address || '');
+      setLogoPreview(org.logo || null);
     }
   }, [org]);
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast.error('Only JPEG, PNG, and WebP images are allowed');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('File size must be less than 5MB');
+      return;
+    }
+    setLogoUploading(true);
+    try {
+      const { logo } = await api.uploadOrgLogo(file);
+      setLogoPreview(logo);
+      toast.success('Logo uploaded');
+      queryClient.invalidateQueries({ queryKey: ['ownerOrganization'] });
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to upload logo');
+    } finally {
+      setLogoUploading(false);
+      e.target.value = '';
+    }
+  };
 
   const updateOrgMutation = useMutation({
     mutationFn: (payload: { name: string; phone: string; address: string }) =>
@@ -189,6 +218,52 @@ export default function OwnerSettingsPage() {
               onChange={(e) => setOrgAddress(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
             />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Venue Logo</label>
+            <div className="flex items-center gap-4">
+              <div className="relative">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleLogoUpload}
+                  disabled={logoUploading}
+                  className="sr-only"
+                  id="logo-upload"
+                  ref={logoInputRef}
+                />
+                <div className="w-24 h-24 rounded-lg border-2 border-dashed border-slate-300 flex items-center justify-center bg-slate-50 overflow-hidden relative">
+                  {logoPreview ? (
+                    <>
+                      <img src={logoPreview} alt="Logo preview" className="w-full h-full object-cover" />
+                      {!logoUploading && (
+                        <button
+                          type="button"
+                          onClick={() => logoInputRef.current?.click()}
+                          className="absolute inset-0 bg-black/50 flex items-center justify-center text-white opacity-0 hover:opacity-100 transition-opacity"
+                        >
+                          <Upload className="w-5 h-5" />
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      disabled={logoUploading}
+                      className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-500 hover:text-[#122B4C] transition"
+                    >
+                      <Upload className="w-8 h-8" />
+                      <span className="text-xs font-medium">Upload Logo</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="text-sm text-slate-500 max-w-xs">
+                <p>Recommended: 400x400px, JPEG/PNG/WebP, max 5MB</p>
+                {logoUploading && <p className="text-[#009D85]">Uploading...</p>}
+              </div>
+            </div>
           </div>
           <button
             type="submit"

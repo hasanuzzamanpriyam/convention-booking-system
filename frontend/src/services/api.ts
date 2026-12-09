@@ -74,6 +74,15 @@ class ApiClient {
   async resetPassword(token: string, password: string) {
     return this.post<{ message: string }>('/auth/reset-password', { token, password });
   }
+
+  async uploadOrgLogo(file: File) {
+    const formData = new FormData();
+    formData.append('logo', file);
+    const response = await this.client.post<ApiResponse<{ logo: string }>>('/upload/org-logo', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data.data as { logo: string };
+  }
 }
 
 export const api = new ApiClient();
