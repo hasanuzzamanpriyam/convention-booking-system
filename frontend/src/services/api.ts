@@ -62,6 +62,18 @@ class ApiClient {
     const response = await this.client.delete<ApiResponse<T>>(url);
     return response.data.data as T;
   }
+
+  async changePassword(currentPassword: string, newPassword: string) {
+    return this.post<{ message: string }>('/auth/change-password', { currentPassword, newPassword });
+  }
+
+  async forgotPassword(email: string) {
+    return this.post<{ message: string }>('/auth/forgot-password', { email });
+  }
+
+  async resetPassword(token: string, password: string) {
+    return this.post<{ message: string }>('/auth/reset-password', { token, password });
+  }
 }
 
 export const api = new ApiClient();
