@@ -5,7 +5,7 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc && tsc-alias",
     "start": "node dist/server.js",
     "lint": "eslint src --ext .ts",
     "test": "vitest run",
@@ -38,6 +38,7 @@
     "@types/node": "^20.11.0",
     "@types/nodemailer": "^8.0.2",
     "prisma": "^5.10.0",
+    "tsc-alias": "^1.9.12",
     "tsx": "^4.7.1",
     "typescript": "^5.3.3",
     "vitest": "^2.0.0"
