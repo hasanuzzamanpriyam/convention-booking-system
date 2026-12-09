@@ -191,6 +191,26 @@ class NotificationService {
       message: `${ctx.organizationName}: Booking ${refCode} (${ctx.hallName}, ${dateStr} ${ctx.shift}) is ${statusLabel}. Paid: BDT ${ctx.paidAmount}, Due: BDT ${ctx.dueAmount}.`,
     });
   }
+
+  async sendPasswordResetEmail(params: {
+    to: string;
+    name: string;
+    resetUrl: string;
+  }): Promise<void> {
+    const { to, name, resetUrl } = params;
+    await this.sendEmail({
+      to,
+      subject: 'Password Reset Request',
+      text: `Hello ${name},\n\nYou requested a password reset. Click the link below to reset your password:\n\n${resetUrl}\n\nThis link will expire in 1 hour.\n\nIf you didn't request this, please ignore this email.`,
+      html: `
+        <p>Hello ${name},</p>
+        <p>You requested a password reset. Click the link below to reset your password:</p>
+        <p><a href="${resetUrl}">${resetUrl}</a></p>
+        <p>This link will expire in 1 hour.</p>
+        <p>If you didn't request this, please ignore this email.</p>
+      `,
+    });
+  }
 }
 
 export const notificationService = new NotificationService();
