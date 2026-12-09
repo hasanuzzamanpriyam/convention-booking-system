@@ -4,6 +4,7 @@ import { Role } from '@types';
 import Layout from '@components/Layout';
 import LoginPage from '@pages/LoginPage';
 import RegisterPage from '@pages/RegisterPage';
+import ForgotPasswordPage from '@pages/ForgotPasswordPage';
 import DashboardPage from '@pages/DashboardPage';
 import HallsPage from '@pages/HallsPage';
 import PackagesPage from '@pages/PackagesPage';
@@ -69,6 +70,14 @@ export default function App() {
       <Route path="/venues" element={<PublicVenuesPage />} />
       <Route path="/venues/:slug" element={<PublicVenueDetailPage />} />
 
+      <Route
+        path="/forgot-password"
+        element={
+          <PublicRoute>
+            <ForgotPasswordPage />
+          </PublicRoute>
+        }
+      />
       <Route
         path="/login"
         element={
