@@ -21,13 +21,25 @@ hallRouter.get('/', requireRole('OWNER', 'MANAGER'), async (req: Request, res: R
   try {
     const halls = await prisma.hall.findMany({
       where: { organizationId: req.user!.organizationId },
-      include: {
+      select: {
+        id: true,
+        organizationId: true,
+        parentHallId: true,
+        name: true,
+        capacity: true,
+        basePrice: true,
+        description: true,
+        photos: true,
+        createdAt: true,
+        updatedAt: true,
         parentHall: { select: { id: true, name: true } },
         childHalls: { select: { id: true, name: true } },
       },
       orderBy: { createdAt: 'asc' },
     });
-    res.json(success(halls));
+    // Ensure photos is always an array (handle NULL from DB if migration not run)
+    const safeHalls = halls.map(h => ({ ...h, photos: Array.isArray(h.photos) ? h.photos : [] }));
+    res.json(success(safeHalls));
   } catch (err) {
     next(err);
   }
@@ -41,7 +53,17 @@ hallRouter.get('/:id', requireRole('OWNER', 'MANAGER'), async (req: Request, res
         id: req.params.id,
         organizationId: req.user!.organizationId,
       },
-      include: {
+      select: {
+        id: true,
+        organizationId: true,
+        parentHallId: true,
+        name: true,
+        capacity: true,
+        basePrice: true,
+        description: true,
+        photos: true,
+        createdAt: true,
+        updatedAt: true,
         parentHall: { select: { id: true, name: true } },
         childHalls: { select: { id: true, name: true } },
       },
@@ -49,7 +71,9 @@ hallRouter.get('/:id', requireRole('OWNER', 'MANAGER'), async (req: Request, res
     if (!hall) {
       throw ApiError.notFound('HALL_NOT_FOUND', 'Hall not found');
     }
-    res.json(success(hall));
+    // Ensure photos is always an array
+    const safeHall = { ...hall, photos: Array.isArray(hall.photos) ? hall.photos : [] };
+    res.json(success(safeHall));
   } catch (err) {
     next(err);
   }
@@ -96,8 +120,19 @@ hallRouter.post('/', requireRole('OWNER'), subscriptionGuard, async (req: Reques
         capacity: body.capacity,
         basePrice: body.basePrice,
         description: body.description?.trim() || null,
+        photos: [],
       },
-      include: {
+      select: {
+        id: true,
+        organizationId: true,
+        parentHallId: true,
+        name: true,
+        capacity: true,
+        basePrice: true,
+        description: true,
+        photos: true,
+        createdAt: true,
+        updatedAt: true,
         parentHall: { select: { id: true, name: true } },
         childHalls: { select: { id: true, name: true } },
       },
@@ -134,7 +169,17 @@ hallRouter.put('/:id', requireRole('OWNER'), async (req: Request, res: Response,
         ...(body.description !== undefined && { description: body.description?.trim() || null }),
         ...(parentId !== undefined && { parentHallId: parentId }),
       },
-      include: {
+      select: {
+        id: true,
+        organizationId: true,
+        parentHallId: true,
+        name: true,
+        capacity: true,
+        basePrice: true,
+        description: true,
+        photos: true,
+        createdAt: true,
+        updatedAt: true,
         parentHall: { select: { id: true, name: true } },
         childHalls: { select: { id: true, name: true } },
       },
@@ -171,7 +216,17 @@ hallRouter.patch('/:id', requireRole('OWNER'), async (req: Request, res: Respons
         ...(body.description !== undefined && { description: body.description?.trim() || null }),
         ...(parentId !== undefined && { parentHallId: parentId }),
       },
-      include: {
+      select: {
+        id: true,
+        organizationId: true,
+        parentHallId: true,
+        name: true,
+        capacity: true,
+        basePrice: true,
+        description: true,
+        photos: true,
+        createdAt: true,
+        updatedAt: true,
         parentHall: { select: { id: true, name: true } },
         childHalls: { select: { id: true, name: true } },
       },

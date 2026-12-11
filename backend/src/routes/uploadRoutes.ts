@@ -73,9 +73,13 @@ uploadRouter.post('/hall-photos', (req: Request, res: Response, next: NextFuncti
       const files = req.files as Express.Multer.File[];
       const newPhotoUrls = files.map((file) => getFileUrl(req, file));
 
+      // For Json field, manually append to existing photos array
+      const existingPhotos = (hall.photos as string[]) || [];
+      const updatedPhotos = [...existingPhotos, ...newPhotoUrls];
+
       const updated = await prisma.hall.update({
         where: { id: hallId },
-        data: { photos: { push: newPhotoUrls } }, // Append to array
+        data: { photos: updatedPhotos },
         select: { photos: true },
       });
 

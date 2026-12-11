@@ -8,13 +8,19 @@ import toast from 'react-hot-toast';
 import { useAuth } from '@hooks/useAuth';
 import { HallSyncLogo } from '@components/HallSyncLogo';
 
+const passwordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .regex(/[A-Za-z]/, 'Password must contain at least one letter')
+  .regex(/[0-9]/, 'Password must contain at least one number');
+
 const registerSchema = z.object({
   organizationName: z.string().min(2, 'Convention center name is required'),
   organizationPhone: z.string().optional(),
   organizationAddress: z.string().optional(),
   name: z.string().min(2, 'Owner name is required'),
   email: z.string().email('Valid email is required'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  password: passwordSchema,
 });
 
 type RegisterFormValues = z.infer<typeof registerSchema>;
@@ -135,7 +141,7 @@ export default function RegisterPage() {
                 type="password"
                 {...register('password')}
                 className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#009D85] text-sm"
-                placeholder="Minimum 6 characters"
+                placeholder="Min 8 chars, letter & number"
               />
             </div>
             {errors.password && <p className="text-xs text-red-600 mt-1">{errors.password.message}</p>}

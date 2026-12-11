@@ -1,5 +1,14 @@
 import nodemailer from 'nodemailer';
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 export interface EmailPayload {
   to: string;
   subject: string;
@@ -136,7 +145,7 @@ class NotificationService {
       await this.sendEmail({
         to: staff.email,
         subject: `[HallSync] New Booking Request (${refCode}) - ${ctx.hallName}`,
-        text: `Hello ${staff.name},\n\nA new HOLD booking request (${refCode}) has been submitted for ${ctx.organizationName}.\n\nHall: ${ctx.hallName}\nDate: ${dateStr} (${ctx.shift} shift)\nEvent: ${ctx.eventType}\nCustomer: ${ctx.customerName} (${ctx.customerPhone})\n\nPlease log in to HallSync to review and confirm.`,
+        text: `Hello ${staff.name},\n\nA new HOLD booking request (${refCode}) has been submitted for ${ctx.organizationName}.\n\nHall: ${ctx.hallName}\nDate: ${dateStr} (${ctx.shift} shift)\nEvent: ${ctx.eventType}\nCustomer: ${escapeHtml(ctx.customerName)} (${escapeHtml(ctx.customerPhone)})\n\nPlease log in to HallSync to review and confirm.`,
       });
     }
 
@@ -144,7 +153,7 @@ class NotificationService {
     if (ctx.organizationPhone) {
       await this.sendSms({
         to: ctx.organizationPhone,
-        message: `[HallSync] New booking request ${refCode} for ${ctx.hallName} on ${dateStr} (${ctx.shift}) by ${ctx.customerName} (${ctx.customerPhone}).`,
+        message: `[HallSync] New booking request ${refCode} for ${ctx.hallName} on ${dateStr} (${ctx.shift}) by ${escapeHtml(ctx.customerName)} (${escapeHtml(ctx.customerPhone)}).`,
       });
     }
 
@@ -153,7 +162,7 @@ class NotificationService {
       await this.sendEmail({
         to: ctx.customerEmail,
         subject: `Booking Request Received (${refCode}) - ${ctx.organizationName}`,
-        text: `Dear ${ctx.customerName},\n\nWe have received your booking request (${refCode}) at ${ctx.organizationName}.\n\nHall: ${ctx.hallName}\nDate: ${dateStr} (${ctx.shift} shift)\nStatus: HOLD (Pending Confirmation)\n\nOur team will contact you shortly.`,
+        text: `Dear ${escapeHtml(ctx.customerName)},\n\nWe have received your booking request (${refCode}) at ${ctx.organizationName}.\n\nHall: ${ctx.hallName}\nDate: ${dateStr} (${ctx.shift} shift)\nStatus: HOLD (Pending Confirmation)\n\nOur team will contact you shortly.`,
       });
     }
 
@@ -182,7 +191,7 @@ class NotificationService {
       await this.sendEmail({
         to: ctx.customerEmail,
         subject: `[${ctx.organizationName}] Booking ${statusLabel} (${refCode})`,
-        text: `Dear ${ctx.customerName},\n\nYour booking (${refCode}) at ${ctx.organizationName} has been ${statusLabel}.\n\n${summaryText}\n\nThank you.`,
+        text: `Dear ${escapeHtml(ctx.customerName)},\n\nYour booking (${refCode}) at ${ctx.organizationName} has been ${statusLabel}.\n\n${summaryText}\n\nThank you.`,
       });
     }
 

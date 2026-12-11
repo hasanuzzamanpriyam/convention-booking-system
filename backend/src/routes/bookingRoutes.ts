@@ -279,6 +279,7 @@ bookingRouter.get('/calendar', async (req: Request, res: Response, next: NextFun
     const startDate = new Date(Date.UTC(year, month - 1, 1));
     const endDate = new Date(Date.UTC(year, month, 1));
 
+    // Lightweight query for calendar - only select essential fields
     const bookings = await prisma.booking.findMany({
       where: {
         organizationId: orgId,
@@ -289,11 +290,19 @@ bookingRouter.get('/calendar', async (req: Request, res: Response, next: NextFun
         },
         ...(hallId ? { hallId } : {}),
       },
-      include: BOOKING_DETAIL_INCLUDE,
+      select: {
+        id: true,
+        hallId: true,
+        eventDate: true,
+        shift: true,
+        status: true,
+        customerName: true,
+        hall: { select: { id: true, name: true } },
+      },
       orderBy: [{ eventDate: 'asc' }, { shift: 'asc' }],
     });
 
-    res.json(success(bookings.map(enrichBooking)));
+    res.json(success(bookings));
   } catch (err) {
     next(err);
   }

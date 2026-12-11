@@ -21,7 +21,9 @@ export interface Organization {
   name: string;
   slug: string;
   address?: string | null;
+  city?: string | null;
   phone?: string | null;
+  description?: string | null;
   logo?: string | null;
   subscriptionStatus: 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'CANCELLED';
   planId?: string | null;
@@ -29,6 +31,7 @@ export interface Organization {
   subscriptionExpiresAt?: string | null;
   isActive: boolean;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface User {
@@ -254,7 +257,9 @@ export interface PublicVenue {
   name: string;
   slug: string;
   address?: string | null;
+  city?: string | null;
   phone?: string | null;
+  description?: string | null;
   logo?: string | null;
   halls: PublicHall[];
 }

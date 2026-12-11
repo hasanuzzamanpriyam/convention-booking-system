@@ -48,8 +48,16 @@ export default function ProfilePage() {
 
   const handleSecuritySubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 6) {
-      toast.error('New password must be at least 6 characters');
+    if (newPassword.length < 8) {
+      toast.error('New password must be at least 8 characters');
+      return;
+    }
+    if (!/[A-Za-z]/.test(newPassword)) {
+      toast.error('Password must contain at least one letter');
+      return;
+    }
+    if (!/[0-9]/.test(newPassword)) {
+      toast.error('Password must contain at least one number');
       return;
     }
     if (newPassword !== confirmPassword) {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Building2, Plus, Users, Trash2, Edit2, X, Upload, Image } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -23,19 +23,49 @@ export default function HallsPage() {
 
   // Photo upload state per hall
   const [hallPhotos, setHallPhotos] = useState<Record<string, { uploading: boolean; previews: string[] }>>({});
+  const hallPhotosInitialized = useRef(false);
 
   const { data: halls = [], isLoading } = useQuery({
     queryKey: ['halls'],
     queryFn: () => api.get<Hall[]>('/halls'),
   });
 
-  // Initialize photo previews from halls data
+  // Initialize photo previews from halls data - only once on mount
   useEffect(() => {
+    if (hallPhotosInitialized.current) return;
     const initial: Record<string, { uploading: boolean; previews: string[] }> = {};
     halls.forEach((h) => {
       initial[h.id] = { uploading: false, previews: h.photos || [] };
     });
     setHallPhotos(initial);
+    hallPhotosInitialized.current = true;
+  }, []);
+
+  // Sync hallPhotos when hall list actually changes (add/remove halls)
+  const prevHallIdsRef = useRef<string[]>([]);
+  useEffect(() => {
+    if (!hallPhotosInitialized.current) return;
+    const currentIds = halls.map((h) => h.id).sort();
+    const prevIds = prevHallIdsRef.current;
+    if (currentIds.length !== prevIds.length || currentIds.some((id, i) => id !== prevIds[i])) {
+      // Hall list changed - add new halls, remove deleted ones
+      setHallPhotos((prev) => {
+        const next = { ...prev };
+        currentIds.forEach((id) => {
+          const hall = halls.find((h) => h.id === id);
+          if (!next[id] && hall) {
+            next[id] = { uploading: false, previews: hall.photos || [] };
+          }
+        });
+        prevIds.forEach((id) => {
+          if (!currentIds.includes(id)) {
+            delete next[id];
+          }
+        });
+        return next;
+      });
+      prevHallIdsRef.current = currentIds;
+    }
   }, [halls]);
 
   const saveMutation = useMutation({
@@ -51,6 +81,9 @@ export default function HallsPage() {
       toast.success(editingHall ? 'Hall updated' : 'Hall created');
       queryClient.invalidateQueries({ queryKey: ['halls'] });
       queryClient.invalidateQueries({ queryKey: ['availability'] });
+      // Invalidate public venues cache so new/updated halls appear on /venues immediately
+      queryClient.invalidateQueries({ queryKey: ['publicVenuesSearch'] });
+      queryClient.invalidateQueries({ queryKey: ['publicVenueAvailability'] });
       closeModal();
     },
     onError: (err: any) => toast.error(err?.message || 'Failed to save hall'),
@@ -61,6 +94,9 @@ export default function HallsPage() {
     onSuccess: () => {
       toast.success('Hall deleted');
       queryClient.invalidateQueries({ queryKey: ['halls'] });
+      // Invalidate public venues cache so deleted halls disappear from /venues immediately
+      queryClient.invalidateQueries({ queryKey: ['publicVenuesSearch'] });
+      queryClient.invalidateQueries({ queryKey: ['publicVenueAvailability'] });
     },
     onError: (err: any) => toast.error(err?.message || 'Cannot delete hall with existing bookings'),
   });
@@ -85,6 +121,9 @@ export default function HallsPage() {
       setHallPhotos((prev) => ({ ...prev, [hallId]: { uploading: false, previews: photos } }));
       toast.success(`${files.length} photo(s) uploaded`);
       queryClient.invalidateQueries({ queryKey: ['halls'] });
+      // Invalidate public venues cache so photo changes appear on /venues immediately
+      queryClient.invalidateQueries({ queryKey: ['publicVenuesSearch'] });
+      queryClient.invalidateQueries({ queryKey: ['publicVenueAvailability'] });
     } catch (err: any) {
       toast.error(err?.message || 'Failed to upload photos');
       setHallPhotos((prev) => ({ ...prev, [hallId]: { ...prev[hallId], uploading: false } }));
@@ -101,6 +140,9 @@ export default function HallsPage() {
       setHallPhotos((prev) => ({ ...prev, [hallId]: { ...prev[hallId], previews: photos } }));
       toast.success('Photo deleted');
       queryClient.invalidateQueries({ queryKey: ['halls'] });
+      // Invalidate public venues cache so photo changes appear on /venues immediately
+      queryClient.invalidateQueries({ queryKey: ['publicVenuesSearch'] });
+      queryClient.invalidateQueries({ queryKey: ['publicVenueAvailability'] });
     } catch (err: any) {
       toast.error(err?.message || 'Failed to delete photo');
     }

@@ -25,7 +25,9 @@ model Organization {
   name                  String
   slug                  String             @unique
   address               String?            @db.Text
+  city                  String?
   phone                 String?
+  description           String?            @db.Text
   logo                  String?            @db.Text
   subscriptionStatus    SubscriptionStatus @default(TRIAL)
   planId                String?
@@ -168,6 +170,7 @@ model Booking {
   @@index([organizationId])
   @@index([organizationId, eventDate])
   @@index([organizationId, status])
+  @@index([organizationId, status, eventDate])
   @@index([hallId, eventDate, shift])
   @@index([status, holdExpiresAt])
 }

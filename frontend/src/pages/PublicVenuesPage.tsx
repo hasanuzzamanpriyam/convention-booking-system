@@ -197,8 +197,14 @@ export default function PublicVenuesPage() {
                   <div className="p-6 space-y-4">
                     <div>
                       <h3 className="text-lg font-bold text-[#122B4C]">{venue.name}</h3>
+                      {venue.city && (
+                        <p className="text-xs text-slate-500 flex items-center gap-1 mt-1 text-[#009D85] font-medium">
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+                          {venue.city}
+                        </p>
+                      )}
                       {venue.address && (
-                        <p className="text-xs text-slate-500 flex items-center gap-1 mt-1">
+                        <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                           <MapPin className="w-3.5 h-3.5 text-[#009D85] shrink-0" />
                           {venue.address}
                         </p>
@@ -209,9 +215,12 @@ export default function PublicVenuesPage() {
                           {venue.phone}
                         </p>
                       )}
+                      {venue.description && (
+                        <p className="text-xs text-slate-600 mt-2 line-clamp-2">{venue.description}</p>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-3 text-xs font-medium text-slate-700">
+                    <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-slate-700">
                       <span className="px-2.5 py-1 rounded-md bg-slate-100">
                         {venue.halls.length} {venue.halls.length === 1 ? 'Hall' : 'Halls'}
                       </span>
@@ -219,6 +228,12 @@ export default function PublicVenuesPage() {
                         <Users className="w-3.5 h-3.5 text-[#122B4C]" />
                         Up to {maxCapacity} guests
                       </span>
+                      {venue.city && (
+                        <span className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5" />
+                          {venue.city}
+                        </span>
+                      )}
                     </div>
 
                     {/* Hall availability list when date is searched */}

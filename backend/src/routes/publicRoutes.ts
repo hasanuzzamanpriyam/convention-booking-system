@@ -49,7 +49,9 @@ publicRouter.get('/search-availability', async (req: Request, res: Response, nex
         name: true,
         slug: true,
         address: true,
+        city: true,
         phone: true,
+        description: true,
         logo: true,
         halls: {
           where: minCapacity > 0 ? { capacity: { gte: minCapacity } } : undefined,
@@ -69,9 +71,19 @@ publicRouter.get('/search-availability', async (req: Request, res: Response, nex
       orderBy: { createdAt: 'asc' },
     });
 
+    // Ensure photos is always an array (handle NULL from DB)
+    const orgsWithSafePhotos = organizations.map(org => ({
+      ...org,
+      halls: org.halls.map(h => ({
+        ...h,
+        basePrice: Number(h.basePrice),
+        photos: Array.isArray(h.photos) ? h.photos : [],
+      })),
+    }));
+
     const filteredOrgs = city
-      ? organizations.filter((o) => (o.address || '').toLowerCase().includes(city))
-      : organizations;
+      ? orgsWithSafePhotos.filter((o) => (o.address || '').toLowerCase().includes(city))
+      : orgsWithSafePhotos;
 
     const bookingsOnDate = await prisma.booking.findMany({
       where: {
@@ -162,7 +174,9 @@ publicRouter.get('/venues', async (req: Request, res: Response, next: NextFuncti
         name: true,
         slug: true,
         address: true,
+        city: true,
         phone: true,
+        description: true,
         logo: true,
         halls: {
           select: {
@@ -179,15 +193,18 @@ publicRouter.get('/venues', async (req: Request, res: Response, next: NextFuncti
       orderBy: { createdAt: 'asc' },
     });
 
+    // Ensure photos is always an array (handle NULL from DB)
+    const orgsWithSafePhotos = organizations.map(org => ({
+      ...org,
+      halls: org.halls.map(h => ({
+        ...h,
+        basePrice: Number(h.basePrice),
+        photos: Array.isArray(h.photos) ? h.photos : [],
+      })),
+    }));
+
     if (!dateParam) {
-      res.json(
-        success(
-          organizations.map((org) => ({
-            ...org,
-            halls: org.halls.map((h) => ({ ...h, basePrice: Number(h.basePrice) })),
-          }))
-        )
-      );
+      res.json(success(orgsWithSafePhotos));
       return;
     }
 
@@ -267,7 +284,9 @@ publicRouter.get('/venues/:slug/availability', async (req: Request, res: Respons
         name: true,
         slug: true,
         address: true,
+        city: true,
         phone: true,
+        description: true,
         logo: true,
         halls: {
           select: {
@@ -286,6 +305,13 @@ publicRouter.get('/venues/:slug/availability', async (req: Request, res: Respons
     if (!org) {
       throw ApiError.notFound('VENUE_NOT_FOUND', 'Convention center not found');
     }
+
+    // Ensure photos is always an array (handle NULL from DB)
+    const safeHalls = org.halls.map(h => ({
+      ...h,
+      basePrice: Number(h.basePrice),
+      photos: Array.isArray(h.photos) ? h.photos : [],
+    }));
 
     const startDate = new Date(Date.UTC(year, month - 1, 1));
     const endDate = new Date(Date.UTC(year, month, 1));
@@ -313,7 +339,7 @@ publicRouter.get('/venues/:slug/availability', async (req: Request, res: Respons
       success({
         venue: {
           ...org,
-          halls: org.halls.map((h) => ({ ...h, basePrice: Number(h.basePrice) })),
+          halls: safeHalls,
         },
         month: `${year}-${String(month).padStart(2, '0')}`,
         availability: bookings.map((b) => ({

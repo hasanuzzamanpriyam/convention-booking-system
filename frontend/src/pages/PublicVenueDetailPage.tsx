@@ -29,7 +29,10 @@ interface VenueAvailabilityResponse {
     name: string;
     slug: string;
     address?: string | null;
+    city?: string | null;
     phone?: string | null;
+    description?: string | null;
+    logo?: string | null;
     halls: PublicHall[];
   };
   month: string;
@@ -193,6 +196,9 @@ export default function PublicVenueDetailPage() {
             <div className="bg-[#122B4C] text-white rounded-2xl p-6 sm:p-8 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <h1 className="text-2xl sm:text-3xl font-extrabold">{venue.name}</h1>
+                {venue.city && (
+                  <p className="text-sm text-[#F3A712] font-semibold mt-1">{venue.city}</p>
+                )}
                 <div className="flex flex-wrap items-center gap-4 mt-2 text-sm text-slate-300">
                   {venue.address && (
                     <span className="flex items-center gap-1.5">
@@ -207,6 +213,9 @@ export default function PublicVenueDetailPage() {
                     </span>
                   )}
                 </div>
+                {venue.description && (
+                  <p className="text-sm text-slate-200 mt-3 max-w-2xl">{venue.description}</p>
+                )}
               </div>
 
               <div className="flex items-center gap-2 bg-white/10 px-4 py-2.5 rounded-xl">

@@ -32,8 +32,16 @@ export default function ResetPasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      toast.error('Password must be at least 6 characters');
+    if (password.length < 8) {
+      toast.error('Password must be at least 8 characters');
+      return;
+    }
+    if (!/[A-Za-z]/.test(password)) {
+      toast.error('Password must contain at least one letter');
+      return;
+    }
+    if (!/[0-9]/.test(password)) {
+      toast.error('Password must contain at least one number');
       return;
     }
     if (password !== confirmPassword) {
@@ -76,7 +84,7 @@ export default function ResetPasswordPage() {
                 type={showPassword ? 'text' : 'password'}
                 required
                 autoComplete="new-password"
-                minLength={6}
+                minLength={8}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter new password"
